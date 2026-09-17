@@ -8,10 +8,16 @@ class PlatformIntegration(models.Model):
     """
 
     TYPE_CHOICES = [
-        ("wazuh",      "Wazuh"),
-        ("misp",       "MISP"),
-        ("openvas",    "OpenVAS"),
-        ("virustotal", "VirusTotal"),
+        ("wazuh",         "Wazuh SIEM"),
+        ("misp",          "MISP Threat Intel"),
+        ("openvas",       "OpenVAS Scanner"),
+        ("virustotal",    "VirusTotal"),
+        ("uptime_kuma",   "Uptime Kuma Monitoring"),
+        ("netdata",       "Netdata"),
+        ("grafana",       "Grafana"),
+        ("shuffle",       "Shuffle SOAR"),
+        ("thehive",       "TheHive"),
+        ("cortex",        "Cortex"),
     ]
 
     STATUS_CHOICES = [

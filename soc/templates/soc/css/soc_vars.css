@@ -1,0 +1,12 @@
+/* SOC design tokens — referenced inline in templates */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0a0c10; --s1:#111419; --s2:#181c24; --s3:#1e2433;
+  --border:#1e2330; --border2:#252d40;
+  --accent:#3b82f6; --green:#10b981; --amber:#f59e0b; --red:#ef4444; --purple:#8b5cf6;
+  --text:#e2e8f0; --muted:#64748b; --muted2:#94a3b8;
+}
+body { background:var(--bg); color:var(--text); font-family:'Inter','Segoe UI',system-ui,sans-serif; font-size:14px; min-height:100vh; }
+::-webkit-scrollbar { width:5px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
