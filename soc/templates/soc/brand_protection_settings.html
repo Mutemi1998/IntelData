@@ -1,0 +1,384 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Brand Protection Settings — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+.section{background:var(--s1);border:1px solid var(--border);border-radius:8px;margin-bottom:20px;overflow:hidden;}
+.section-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:12px;}
+.section-icon{width:34px;height:34px;border-radius:8px;background:var(--s2);display:flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid var(--border);}
+.section-title{font-size:13px;font-weight:600;color:var(--text);}
+.section-desc{font-size:12px;color:var(--muted);margin-top:2px;}
+.section-body{padding:20px;}
+.toggle-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);}
+.toggle-row:last-child{border-bottom:none;}
+.toggle{position:relative;width:36px;height:20px;flex-shrink:0;margin-top:2px;}
+.toggle input{opacity:0;width:0;height:0;}
+.toggle-slider{position:absolute;inset:0;background:var(--border2);border-radius:10px;cursor:pointer;transition:background .2s;}
+.toggle input:checked+.toggle-slider{background:var(--accent);}
+.toggle-slider::before{content:"";position:absolute;width:14px;height:14px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .2s;}
+.toggle input:checked+.toggle-slider::before{transform:translateX(16px);}
+.toggle-info{flex:1;}
+.toggle-label{font-size:13px;font-weight:500;color:var(--text);}
+.toggle-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.platform-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+.platform-btn{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:6px;border:1px solid var(--border2);background:var(--s2);color:var(--muted2);font-size:12px;cursor:pointer;transition:all .15s;}
+.platform-btn input{position:absolute;opacity:0;width:0;height:0;}
+.platform-btn.checked{background:rgba(59,130,246,.12);border-color:var(--accent);color:var(--accent);}
+</style>
+
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Brand Protection</div>
+      <div class="topbar-sub">Configure what we monitor and how we alert you</div>
+    </div>
+    <div class="topbar-right">
+      <a href="{% url 'brand_protection' %}" class="btn btn-outline btn-sm">← View Findings</a>
+    </div>
+  </div>
+
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    <!-- Overview stats -->
+    <div class="stat-grid" style="margin-bottom:22px;">
+      <div class="stat-card {% if stats.critical > 0 %}red{% endif %}">
+        <div class="stat-label">Active Threats</div>
+        <div class="stat-num">{{ stats.total|default:"0" }}</div>
+      </div>
+      <div class="stat-card {% if stats.critical > 0 %}red{% endif %}">
+        <div class="stat-label">Spoofed Domains</div>
+        <div class="stat-num">{{ stats.critical|default:"0" }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Dark Web</div>
+        <div class="stat-num">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Social Media</div>
+        <div class="stat-num">—</div>
+      </div>
+    </div>
+
+    <form method="post">
+      {% csrf_token %}
+
+      <!-- Brand Identity -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+          </div>
+          <div>
+            <div class="section-title">Brand Identity</div>
+            <div class="section-desc">The assets and keywords we monitor on your behalf.</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Brand / Company Name</label>
+              <input type="text" name="brand_name" value="{{ bp_config.brand_name|default:'' }}" placeholder="Acme Corporation">
+            </div>
+            <div class="form-group">
+              <label>Primary Domain</label>
+              <input type="text" name="primary_domain" value="{{ bp_config.primary_domain|default:'' }}" placeholder="acme.com">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Additional Domains to Protect <span style="font-weight:400;color:var(--muted);">(one per line)</span></label>
+            <textarea name="extra_domains" placeholder="acme.co.uk&#10;acmecorp.com">{{ bp_config.extra_domains|join:"\n"|default:'' }}</textarea>
+          </div>
+          <div class="form-group">
+            <label>Brand Keywords <span style="font-weight:400;color:var(--muted);">(product names, trademarks — one per line)</span></label>
+            <textarea name="keywords" placeholder="AcmePay&#10;AcmeCloud&#10;AcmeShield">{{ bp_config.keywords|join:"\n"|default:'' }}</textarea>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Executive Names to Monitor <span style="font-weight:400;color:var(--muted);">(CEO, CTO, CFO — one per line)</span></label>
+            <textarea name="exec_names" placeholder="Jane Smith&#10;John Doe">{{ bp_config.exec_names|join:"\n"|default:'' }}</textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Domain Monitoring -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <div>
+            <div class="section-title">Domain Monitoring</div>
+            <div class="section-desc">Detect typosquatting, lookalike domains, phishing sites, and homoglyph attacks.</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="typosquatting" {% if bp_config.typosquatting %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Typosquatting detection</div>
+              <div class="toggle-sub">Catch domains like acmee.com, acme-support.com, amce.com</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="homoglyph" {% if bp_config.homoglyph %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Homoglyph detection</div>
+              <div class="toggle-sub">Unicode character substitution attacks — аcme.com using Cyrillic characters</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="newly_registered" {% if bp_config.newly_registered %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Newly registered domains</div>
+              <div class="toggle-sub">Alert on domains registered within the last 30 days containing your brand</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="ct_logs" {% if bp_config.ct_logs %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">SSL certificate transparency logs</div>
+              <div class="toggle-sub">Watch CT logs for TLS certificates issued for domains containing your brand</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="phishing_detection" {% if bp_config.phishing_detection %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Phishing page detection</div>
+              <div class="toggle-sub">Detect cloned login pages and credential harvesting sites impersonating you</div>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:16px;margin-bottom:0;">
+            <label>TLD Watchlist <span style="font-weight:400;color:var(--muted);">(monitor these TLDs for your brand name)</span></label>
+            <input type="text" name="tld_watchlist" value="{{ bp_config.tld_watchlist|default:'' }}" placeholder=".xyz .info .cc .top .tk .ml .ga .cf .gq">
+          </div>
+        </div>
+      </div>
+
+      <!-- Dark Web Monitoring -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </div>
+          <div>
+            <div class="section-title">Dark Web Monitoring</div>
+            <div class="section-desc">Track your brand, domains, and credentials on dark web forums, paste sites, and markets.</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="credential_leaks" {% if bp_config.credential_leaks %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Credential leak detection</div>
+              <div class="toggle-sub">Alert when employee emails or passwords appear in breach dumps</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="brand_mentions_dw" {% if bp_config.brand_mentions_dw %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Brand mention monitoring</div>
+              <div class="toggle-sub">Track your brand name on Tor forums and paste sites</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="data_for_sale" {% if bp_config.data_for_sale %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Data for sale alerts</div>
+              <div class="toggle-sub">Detect when your customer or internal data is listed for sale on markets</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="code_leaks" {% if bp_config.code_leaks %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Source code leak detection</div>
+              <div class="toggle-sub">Monitor for proprietary code or API keys on paste sites and hacker forums</div>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:16px;margin-bottom:0;">
+            <label>Email Domains to Monitor for Credential Leaks</label>
+            <input type="text" name="email_domains" value="{{ bp_config.email_domains|default:'' }}" placeholder="acme.com, acmecorp.net">
+          </div>
+        </div>
+      </div>
+
+      <!-- Social Media Monitoring -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          </div>
+          <div>
+            <div class="section-title">Social Media Monitoring</div>
+            <div class="section-desc">Detect impersonation accounts, scam campaigns, and brand misuse on social platforms.</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="sm_impersonation" {% if bp_config.sm_impersonation %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Impersonation account detection</div>
+              <div class="toggle-sub">Fake accounts posing as your brand or executives on social platforms</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="sm_scam_campaigns" {% if bp_config.sm_scam_campaigns %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Scam campaign detection</div>
+              <div class="toggle-sub">Identify giveaway scams, crypto fraud, and phishing campaigns using your brand</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="sm_trademark" {% if bp_config.sm_trademark %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Unauthorised logo / trademark use</div>
+              <div class="toggle-sub">Detect misuse of your logo, name, or trademarks in posts and profiles</div>
+            </div>
+          </div>
+          <div style="margin-top:16px;">
+            <label style="font-size:12px;font-weight:600;color:var(--muted2);display:block;margin-bottom:8px;">Platforms to Monitor</label>
+            <div class="platform-grid" id="platform-grid">
+              {% with platforms=bp_config.social_platforms|default:"" %}
+              {% for p in social_platforms %}
+              <label class="platform-btn {% if p in platforms %}checked{% endif %}">
+                <input type="checkbox" name="social_platforms" value="{{ p }}" {% if p in platforms %}checked{% endif %} style="position:absolute;opacity:0;">
+                {{ p }}
+              </label>
+              {% endfor %}
+              {% endwith %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- App Store Monitoring -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          </div>
+          <div>
+            <div class="section-title">App Store Monitoring</div>
+            <div class="section-desc">Detect fake or malicious mobile apps using your brand name or logo.</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="monitor_google_play" {% if bp_config.monitor_google_play %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Google Play Store</div>
+              <div class="toggle-sub">Scan for fake apps on Android Play Store</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="monitor_app_store" {% if bp_config.monitor_app_store %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Apple App Store</div>
+              <div class="toggle-sub">Scan for fake apps on iOS App Store</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="monitor_apk_sites" {% if bp_config.monitor_apk_sites %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Third-party APK sites</div>
+              <div class="toggle-sub">Monitor APKPure, APKMirror, and similar unofficial Android distribution sites</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerts & Notifications -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </div>
+          <div>
+            <div class="section-title">Alerts &amp; Notifications</div>
+            <div class="section-desc">How and when your team is notified about brand threats.</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="grid-2" style="margin-bottom:16px;">
+            <div class="form-group">
+              <label>Alert Threshold</label>
+              <select name="alert_threshold">
+                <option value="critical" {% if bp_config.alert_threshold == "critical" %}selected{% endif %}>Critical only</option>
+                <option value="high" {% if bp_config.alert_threshold == "high" or not bp_config.alert_threshold %}selected{% endif %}>High and above</option>
+                <option value="medium" {% if bp_config.alert_threshold == "medium" %}selected{% endif %}>Medium and above</option>
+                <option value="all" {% if bp_config.alert_threshold == "all" %}selected{% endif %}>All findings</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Digest Frequency</label>
+              <select name="digest_frequency">
+                <option value="realtime" {% if bp_config.digest_frequency == "realtime" %}selected{% endif %}>Real-time</option>
+                <option value="hourly" {% if bp_config.digest_frequency == "hourly" %}selected{% endif %}>Hourly</option>
+                <option value="daily" {% if bp_config.digest_frequency == "daily" or not bp_config.digest_frequency %}selected{% endif %}>Daily digest</option>
+                <option value="weekly" {% if bp_config.digest_frequency == "weekly" %}selected{% endif %}>Weekly digest</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Notify These Email Addresses <span style="font-weight:400;color:var(--muted);">(comma-separated)</span></label>
+            <input type="text" name="notify_emails" value="{{ bp_config.notify_emails|default:'' }}" placeholder="security@acme.com, ciso@acme.com">
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="notify_email" {% if bp_config.notify_email %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Email notifications</div>
+              <div class="toggle-sub">Send brand threat alerts to the addresses above</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="notify_slack" {% if bp_config.notify_slack %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Slack notifications</div>
+              <div class="toggle-sub">Post brand alerts to a Slack channel (requires Slack integration in Settings)</div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" name="notify_webhook" id="webhook-toggle" {% if bp_config.notify_webhook %}checked{% endif %}><span class="toggle-slider"></span></label>
+            <div class="toggle-info">
+              <div class="toggle-label">Webhook</div>
+              <div class="toggle-sub">POST alert data to a custom endpoint for your own tooling</div>
+            </div>
+          </div>
+          <div id="webhook-url-row" style="margin-top:12px;{% if not bp_config.notify_webhook %}display:none;{% endif %}">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Webhook URL</label>
+              <input type="url" name="webhook_url" value="{{ bp_config.webhook_url|default:'' }}" placeholder="https://hooks.yourapp.com/brand-alerts">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Save -->
+      <div style="display:flex;justify-content:flex-end;gap:10px;padding-bottom:16px;">
+        <a href="{% url 'brand_protection' %}" class="btn btn-outline">Cancel</a>
+        <button type="submit" class="btn btn-primary">Save Brand Protection Settings</button>
+      </div>
+    </form>
+  </div>
+</div>
+</div>
+
+<script>
+// Platform checkboxes toggle visual state
+document.querySelectorAll('.platform-btn input').forEach(function(cb) {
+  cb.addEventListener('change', function() {
+    cb.closest('.platform-btn').classList.toggle('checked', cb.checked);
+  });
+});
+
+// Webhook URL row toggle
+document.getElementById('webhook-toggle').addEventListener('change', function() {
+  document.getElementById('webhook-url-row').style.display = this.checked ? '' : 'none';
+});
+</script>
+{% endblock %}

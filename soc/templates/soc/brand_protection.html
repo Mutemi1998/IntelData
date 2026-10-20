@@ -1,135 +1,261 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Brand Protection — IntelData SOC{% endblock %}
 {% block content %}
 <style>
 {% include "soc/css/soc_vars.css" %}
-.page{display:flex;min-height:100vh;}
-.sidebar{width:220px;background:var(--s1);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;bottom:0;left:0;z-index:100;overflow-y:auto;}
-.main{margin-left:220px;flex:1;display:flex;flex-direction:column;}
-.topbar{height:56px;background:var(--s1);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 28px;gap:16px;position:sticky;top:0;z-index:50;}
-.content{padding:28px;flex:1;}
-.sidebar-logo{padding:20px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;}
-.logo-icon{width:32px;height:32px;background:linear-gradient(135deg,#3b82f6,#6366f1);border-radius:7px;display:flex;align-items:center;justify-content:center;}
-.logo-name{font-size:15px;font-weight:700;}.logo-sub{font-size:9px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);}
-.sidebar-section{padding:10px 10px 4px;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);}
-.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:1px 8px;border-radius:8px;color:var(--muted2);transition:background .15s,color .15s;font-size:13px;font-weight:500;text-decoration:none;position:relative;}
-.nav-item:hover{background:var(--s2);color:var(--text);}
-.nav-item.active{background:rgba(59,130,246,.12);color:var(--accent);}
-.sidebar-bottom{margin-top:auto;padding:12px 8px;border-top:1px solid var(--border);}
-.user-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;}
-.avatar{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;}
-.user-name{font-size:13px;font-weight:600;color:var(--text);}.user-role{font-size:11px;color:var(--muted);}
-.topbar-title{font-size:16px;font-weight:700;}
-.topbar-right{margin-left:auto;display:flex;gap:12px;}
-.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;border:1px solid var(--border2);background:var(--s2);color:var(--muted2);cursor:pointer;font-size:12px;font-family:inherit;text-decoration:none;}
-.btn:hover{background:var(--s3);color:var(--text);}
-.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);}
-.stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:24px;}
-.stat-card{background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:16px;text-align:center;}
-.stat-val{font-size:24px;font-weight:800;margin-bottom:2px;}
-.stat-lbl{font-size:11px;color:var(--muted);}
-.scan-bar{background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:20px;}
-.scan-row{display:flex;gap:10px;align-items:center;}
-.scan-input{flex:1;background:var(--s2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 14px;font-size:14px;font-family:inherit;}
-.scan-input:focus{outline:none;border-color:var(--accent);}
-.panel{background:var(--s1);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
-.panel-head{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
-.panel-title{font-size:13px;font-weight:700;}
-.tbl{width:100%;border-collapse:collapse;font-size:13px;}
-.tbl th{text-align:left;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--border);}
-.tbl td{padding:10px 14px;border-bottom:1px solid var(--border);vertical-align:middle;}
-.tbl tr:last-child td{border-bottom:none;}
-.tbl tr:hover td{background:var(--s2);}
-.risk{font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;letter-spacing:.5px;}
-.risk.critical{background:rgba(239,68,68,.15);color:var(--red);}
-.risk.high{background:rgba(245,158,11,.15);color:var(--amber);}
-.risk.medium{background:rgba(59,130,246,.15);color:var(--accent);}
-.risk.low{background:rgba(16,185,129,.15);color:var(--green);}
-.status-sel{background:var(--s2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 8px;font-size:11px;font-family:inherit;}
-.msg-success{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);color:var(--green);padding:12px 16px;border-radius:8px;margin-bottom:16px;font-size:13px;}
-.msg-error{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:var(--red);padding:12px 16px;border-radius:8px;margin-bottom:16px;font-size:13px;}
+{% include "soc/css/layout.css" %}
 </style>
-
-<div class="page">
+<div class="app">
 {% include "soc/partials/sidebar.html" %}
-<main class="main">
+<div class="main">
   <div class="topbar">
-    <div class="topbar-title">Brand Protection</div>
+    <div>
+      <div class="topbar-title">Brand Protection</div>
+      <div class="topbar-sub">Monitor domain impersonation and brand abuse</div>
+    </div>
     <div class="topbar-right">
-      <span style="font-size:11px;color:var(--muted);">Powered by dnstwist</span>
-    </div>
-  </div>
-  <div class="content">
-
-    {% for msg in messages %}
-    <div class="msg-{{ msg.tags|first }}">{{ msg }}</div>
-    {% endfor %}
-
-    {# Stats #}
-    <div class="stats-row">
-      <div class="stat-card"><div class="stat-val" style="color:var(--red)">{{ stats.critical }}</div><div class="stat-lbl">Critical risk</div></div>
-      <div class="stat-card"><div class="stat-val" style="color:var(--amber)">{{ stats.high }}</div><div class="stat-lbl">High risk</div></div>
-      <div class="stat-card"><div class="stat-val" style="color:var(--accent)">{{ stats.medium }}</div><div class="stat-lbl">Medium risk</div></div>
-      <div class="stat-card"><div class="stat-val" style="color:var(--green)">{{ stats.low }}</div><div class="stat-lbl">Low risk</div></div>
-      <div class="stat-card"><div class="stat-val" style="color:var(--purple)">{{ stats.takedown_requested }}</div><div class="stat-lbl">Takedowns sent</div></div>
-    </div>
-
-    {# Scan form #}
-    <div class="scan-bar">
-      <div style="font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.8px;margin-bottom:12px;">Run domain fuzzing scan — dnstwist</div>
-      <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="scan">
-        <div class="scan-row">
-          <input type="text" name="domain" class="scan-input" placeholder="Enter your brand domain, e.g. company.com" required>
-          <button type="submit" class="btn primary">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-            Scan now
-          </button>
-        </div>
-        <div style="font-size:11px;color:var(--muted);margin-top:8px;">Scans registered domains only. dnstwist checks typosquatting, homoglyphs, bitsquatting, and more.</div>
+      <!-- Quick domain check -->
+      <form method="get" style="display:flex;gap:8px;">
+        <input type="text" name="check_domain" value="{{ check_domain|default:'' }}" placeholder="Quick-check a domain…" style="width:220px;">
+        <button type="submit" class="btn btn-outline btn-sm">Check</button>
       </form>
-    </div>
-
-    {# Domain table #}
-    <div class="panel">
-      <div class="panel-head">
-        <div class="panel-title">Suspicious domains ({{ domains|length }})</div>
-      </div>
-      <table class="tbl">
-        <thead><tr><th>Domain</th><th>Risk</th><th>Fuzzer</th><th>DNS A</th><th>Country</th><th>Status</th><th>First seen</th><th></th></tr></thead>
-        <tbody>
-          {% for d in domains %}
-          <tr>
-            <td style="font-family:monospace;font-size:12px;">{{ d.domain }}</td>
-            <td><span class="risk {{ d.risk }}">{{ d.get_risk_display }}</span></td>
-            <td style="color:var(--muted2);font-size:12px;">{{ d.fuzzer_type|default:"—" }}</td>
-            <td style="color:var(--muted2);font-size:12px;">{{ d.dns_a|default:"—" }}</td>
-            <td style="color:var(--muted2);font-size:12px;">{{ d.country|default:"—" }}</td>
-            <td>
-              <form method="post" style="display:inline;">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="update_status">
-                <input type="hidden" name="domain_id" value="{{ d.pk }}">
-                <select name="status" class="status-sel" onchange="this.form.submit()">
-                  {% for val, label in statuses %}
-                  <option value="{{ val }}" {% if d.status == val %}selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select>
-              </form>
-            </td>
-            <td style="font-size:11px;color:var(--muted);">{{ d.first_seen|date:"d M Y" }}</td>
-            <td>
-              <a href="https://www.virustotal.com/gui/domain/{{ d.domain }}" target="_blank" class="btn" style="padding:4px 10px;font-size:11px;">VT →</a>
-            </td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="8" style="padding:40px;text-align:center;color:var(--muted);">No domains tracked yet. Run a scan above.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">⚙ Configure Tools</a>
     </div>
   </div>
-</main>
+
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    <!-- Quick-check results -->
+    {% if check_domain %}
+    <div class="panel" style="margin-bottom:22px;">
+      <div class="panel-head">
+        <span class="panel-title">Results for: <code style="font-size:12px;color:var(--accent);">{{ check_domain }}</code></span>
+      </div>
+      <div class="panel-body">
+        <div class="grid-3">
+          <!-- PhishTank -->
+          <div>
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px;">PhishTank</div>
+            {% if phishtank_result %}
+              {% if phishtank_result.in_database %}
+              <span class="badge badge-red">⚠ In PhishTank DB</span>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;">Verified: {{ phishtank_result.verified|yesno:"Yes,No" }}</div>
+              {% else %}
+              <span class="badge badge-green">Clean</span>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;">Not listed in PhishTank</div>
+              {% endif %}
+            {% else %}
+              <span class="badge badge-muted">Not configured</span>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}" style="color:var(--accent);">Set up PhishTank →</a></div>
+            {% endif %}
+          </div>
+          <!-- WHOIS -->
+          <div>
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px;">WHOIS</div>
+            {% if whois_result %}
+              <div style="font-size:12px;color:var(--text);">Registrar: <strong>{{ whois_result.registrar|default:"Unknown" }}</strong></div>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px;">Created: {{ whois_result.creation_date|default:"—" }}</div>
+              <div style="font-size:11px;color:var(--muted);">Country: {{ whois_result.country|default:"—" }}</div>
+            {% else %}
+              <span class="badge badge-muted">Not configured</span>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}" style="color:var(--accent);">Set up WHOIS API →</a></div>
+            {% endif %}
+          </div>
+          <!-- CT Logs -->
+          <div>
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px;">Certificate Transparency</div>
+            {% if ct_results %}
+              <span class="badge badge-amber">{{ ct_results|length }} cert(s) found</span>
+              {% for cert in ct_results|slice:":3" %}
+              <div style="font-size:11px;color:var(--muted2);margin-top:5px;font-family:monospace;">{{ cert.name|default:cert|truncatechars:40 }}</div>
+              {% endfor %}
+            {% else %}
+              <span class="badge badge-muted">Not configured</span>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}" style="color:var(--accent);">Set up CertStream →</a></div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Stats -->
+    <div class="stat-grid">
+      <div class="stat-card red">
+        <div class="stat-label">Critical Risk</div>
+        <div class="stat-num">{{ stats.critical|default:"0" }}</div>
+      </div>
+      <div class="stat-card amber">
+        <div class="stat-label">High Risk</div>
+        <div class="stat-num">{{ stats.high|default:"0" }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Domains Monitored</div>
+        <div class="stat-num">{{ domains|length|default:"0" }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Takedown Requested</div>
+        <div class="stat-num">{{ stats.takedown_requested|default:"0" }}</div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="gap:16px;">
+      <!-- Scan form -->
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Run Domain Scan</span></div>
+        <div class="panel-body">
+          <p style="font-size:12px;color:var(--muted);margin:0 0 14px;">
+            Enter your brand domain to discover typosquatting and look-alike domains using dnstwist. Requires dnstwist installed on the server.
+          </p>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="scan">
+            <div class="form-group">
+              <label>Your Brand Domain</label>
+              <input type="text" name="domain" placeholder="example.com" required>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px;">Enter the base domain to protect (e.g. <code>acme.com</code>)</div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              Scan for Typosquatting
+            </button>
+          </form>
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px;">Quick Domain Check</div>
+            <form method="get" style="display:flex;gap:8px;">
+              <input type="text" name="check_domain" value="{{ check_domain|default:'' }}" placeholder="domain to investigate…" style="flex:1;">
+              <button type="submit" class="btn btn-outline btn-sm">Check</button>
+            </form>
+            <div style="font-size:11px;color:var(--muted);margin-top:6px;">Runs PhishTank, WHOIS, and CT log checks instantly.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tool status -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Tool Status</span>
+          <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">Configure</a>
+        </div>
+        <div class="panel-body">
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="dot dot-amber"></div>
+                <span style="font-size:13px;color:var(--text);">dnstwist</span>
+              </div>
+              <span class="badge badge-amber">Server-side — check install</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="dot dot-muted"></div>
+                <span style="font-size:13px;color:var(--text);">PhishTank</span>
+              </div>
+              <a href="{% url 'settings' %}#icard-phishtank" class="badge badge-muted" style="text-decoration:none;">Set API key →</a>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="dot dot-muted"></div>
+                <span style="font-size:13px;color:var(--text);">WHOIS XML API</span>
+              </div>
+              <a href="{% url 'settings' %}#icard-whoisxmlapi" class="badge badge-muted" style="text-decoration:none;">Set API key →</a>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="dot dot-muted"></div>
+                <span style="font-size:13px;color:var(--text);">CertStream</span>
+              </div>
+              <a href="{% url 'settings' %}#icard-certstream" class="badge badge-muted" style="text-decoration:none;">Configure →</a>
+            </div>
+          </div>
+          <div style="margin-top:14px;padding:10px 12px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.15);border-radius:6px;font-size:11px;color:var(--muted2);">
+            <strong style="color:var(--accent);">Install dnstwist</strong> on your server:<br>
+            <code style="font-size:10px;">pip install dnstwist</code> or <code style="font-size:10px;">apt install dnstwist</code>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Domains table -->
+    <div class="panel" style="margin-top:22px;">
+      <div class="panel-head">
+        <span class="panel-title">Discovered Domains</span>
+        <span style="font-size:12px;color:var(--muted);">{{ domains|length }} entries</span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>Fuzzer Type</th>
+              <th>DNS A</th>
+              <th>Country</th>
+              <th>Risk</th>
+              <th>Status</th>
+              <th>First Seen</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in domains %}
+            <tr>
+              <td>
+                <div style="font-weight:500;font-family:monospace;font-size:12px;">{{ d.domain }}</div>
+                {% if d.dns_mx %}<div style="font-size:10px;color:var(--muted);">MX: {{ d.dns_mx|truncatechars:40 }}</div>{% endif %}
+              </td>
+              <td style="font-size:12px;color:var(--muted2);">{{ d.fuzzer_type|default:"—" }}</td>
+              <td style="font-size:12px;font-family:monospace;color:var(--muted2);">{{ d.dns_a|default:"—" }}</td>
+              <td style="font-size:12px;color:var(--muted2);">{{ d.country|default:"—" }}</td>
+              <td>
+                {% if d.risk == "critical" %}<span class="badge badge-red">Critical</span>
+                {% elif d.risk == "high" %}<span class="badge badge-amber">High</span>
+                {% elif d.risk == "medium" %}<span class="badge badge-blue">Medium</span>
+                {% else %}<span class="badge badge-muted">Low</span>{% endif %}
+              </td>
+              <td>
+                {% if d.status == "new" %}<span class="badge badge-muted">New</span>
+                {% elif d.status == "confirmed" %}<span class="badge badge-red">Confirmed Abuse</span>
+                {% elif d.status == "takedown_requested" %}<span class="badge badge-amber">Takedown Requested</span>
+                {% elif d.status == "taken_down" %}<span class="badge badge-green">Taken Down</span>
+                {% elif d.status == "false_positive" %}<span class="badge badge-muted">False Positive</span>
+                {% elif d.status == "monitoring" %}<span class="badge badge-blue">Monitoring</span>
+                {% else %}<span class="badge badge-muted">{{ d.status|title }}</span>{% endif %}
+              </td>
+              <td style="font-size:11px;color:var(--muted);">{{ d.first_seen|timesince }} ago</td>
+              <td>
+                <form method="post" style="display:flex;gap:6px;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="update_status">
+                  <input type="hidden" name="domain_id" value="{{ d.pk }}">
+                  <select name="status" style="font-size:11px;padding:3px 6px;width:130px;">
+                    {% for val, label in statuses %}
+                    <option value="{{ val }}" {% if d.status == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn-outline btn-sm">Save</button>
+                </form>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="8">
+                <div class="empty">
+                  No domains discovered yet.<br>
+                  <span style="font-size:12px;">Enter your brand domain in the scan form above to start monitoring.</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
 </div>
 {% endblock %}

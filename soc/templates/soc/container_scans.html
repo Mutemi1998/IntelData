@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Container Scans — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Container Scans</div>
+      <div class="topbar-sub">Docker image and container security analysis</div>
+    </div>
+    <div class="topbar-right">
+      <form method="post" style="display:flex;gap:8px;">{% csrf_token %}
+        <input type="hidden" name="action" value="scan">
+        <input type="text" name="image" placeholder="image:tag or registry/image:tag" style="width:240px;">
+        <button type="submit" class="btn btn-primary btn-sm">Scan Image</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    <div class="stat-grid">
+      <div class="stat-card red"><div class="stat-label">Critical Vulns</div><div class="stat-num">{{ critical_count|default:"0" }}</div></div>
+      <div class="stat-card amber"><div class="stat-label">High</div><div class="stat-num">{{ high_count|default:"0" }}</div></div>
+      <div class="stat-card"><div class="stat-label">Images Scanned</div><div class="stat-num">{{ images_scanned|default:"0" }}</div></div>
+      <div class="stat-card green"><div class="stat-label">Clean Images</div><div class="stat-num">{{ clean_images|default:"0" }}</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">Scan History</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Image</th><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Status</th><th>Scanned</th></tr></thead>
+          <tbody>
+            {% for scan in scans %}
+            <tr>
+              <td>
+                <div style="font-weight:500;font-family:monospace;font-size:12px;">{{ scan.image_name }}</div>
+                {% if scan.image_tag %}<div style="font-size:11px;color:var(--muted);">:{{ scan.image_tag }}</div>{% endif %}
+              </td>
+              <td><span class="badge badge-red">{{ scan.critical_count|default:"0" }}</span></td>
+              <td><span class="badge badge-amber">{{ scan.high_count|default:"0" }}</span></td>
+              <td><span class="badge badge-blue">{{ scan.medium_count|default:"0" }}</span></td>
+              <td><span class="badge badge-muted">{{ scan.low_count|default:"0" }}</span></td>
+              <td>
+                {% if scan.status == 'clean' or scan.status == 'passed' %}<span class="badge badge-green">Clean</span>
+                {% elif scan.status == 'failed' or scan.status == 'vulnerable' %}<span class="badge badge-red">Vulnerable</span>
+                {% elif scan.status == 'running' or scan.status == 'scanning' %}<span class="badge badge-amber">Scanning…</span>
+                {% else %}<span class="badge badge-muted">{{ scan.status|title }}</span>{% endif %}
+              </td>
+              <td style="font-size:12px;color:var(--muted);">{{ scan.created_at|timesince }} ago</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7"><div class="empty">No container scans yet. Enter an image name above to scan.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

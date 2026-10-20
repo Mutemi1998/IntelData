@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 from accounts.models import User
 
 
@@ -209,3 +210,250 @@ class BackupJob(models.Model):
 
     def __str__(self):
         return f"{self.name} — {self.status}"
+
+
+# ─── Competitive differentiators ─────────────────────────────────────────────
+
+class TenantRiskScore(models.Model):
+    """
+    Computed risk score for a tenant — updated on each analysis run.
+    Factors: open incidents × severity, monitors down, missing patches, brand domains.
+    """
+    tenant        = models.OneToOneField("customers.Tenant", on_delete=models.CASCADE, related_name="risk_score")
+    score         = models.IntegerField(default=0, help_text="0–100 composite risk score")
+    grade         = models.CharField(max_length=2, default="A", help_text="A/B/C/D/F")
+    incident_pts  = models.IntegerField(default=0)
+    monitor_pts   = models.IntegerField(default=0)
+    patch_pts     = models.IntegerField(default=0)
+    brand_pts     = models.IntegerField(default=0)
+    computed_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Tenant risk score"
+
+    def __str__(self):
+        return f"{self.tenant} — {self.score}/100 ({self.grade})"
+
+    @classmethod
+    def compute(cls, tenant):
+        """Recompute and save the risk score for a tenant."""
+        WEIGHTS = {"critical": 20, "high": 10, "medium": 5, "low": 2, "info": 0}
+
+        from soc.models import Incident, MonitorCheck, PatchStatus, BrandDomain
+        active_incidents = Incident.objects.filter(status__in=["open", "investigating"])
+        inc_pts = sum(WEIGHTS.get(i.severity, 0) for i in active_incidents)
+        inc_pts = min(inc_pts, 40)  # cap at 40 pts
+
+        mon_down = MonitorCheck.objects.filter(tenant=tenant, status="down").count()
+        mon_pts  = min(mon_down * 5, 20)
+
+        missing  = PatchStatus.objects.filter(tenant=tenant, status="missing").count()
+        pat_pts  = min(missing * 3, 20)
+
+        brand_hi = BrandDomain.objects.filter(tenant=tenant, risk__in=["critical", "high"], status="new").count()
+        bra_pts  = min(brand_hi * 5, 20)
+
+        total = inc_pts + mon_pts + pat_pts + bra_pts
+        if total <= 10:
+            grade = "A"
+        elif total <= 25:
+            grade = "B"
+        elif total <= 45:
+            grade = "C"
+        elif total <= 65:
+            grade = "D"
+        else:
+            grade = "F"
+
+        obj, _ = cls.objects.update_or_create(
+            tenant=tenant,
+            defaults={
+                "score": total, "grade": grade,
+                "incident_pts": inc_pts, "monitor_pts": mon_pts,
+                "patch_pts": pat_pts, "brand_pts": bra_pts,
+            },
+        )
+        return obj
+
+
+class SLAPolicy(models.Model):
+    """SLA definitions per severity — time-to-acknowledge and time-to-resolve targets."""
+    tenant           = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="sla_policies")
+    severity         = models.CharField(max_length=20, choices=Incident.SEVERITY_CHOICES)
+    ack_minutes      = models.IntegerField(default=15,  help_text="Target acknowledgement time (min)")
+    resolve_hours    = models.IntegerField(default=4,   help_text="Target resolution time (hours)")
+
+    class Meta:
+        unique_together = ("tenant", "severity")
+
+    def __str__(self):
+        return f"{self.tenant} {self.severity}: ack {self.ack_minutes}m / resolve {self.resolve_hours}h"
+
+
+class IncidentSLA(models.Model):
+    """Tracks whether an incident met SLA targets."""
+    incident         = models.OneToOneField(Incident, on_delete=models.CASCADE, related_name="sla")
+    ack_deadline     = models.DateTimeField(null=True, blank=True)
+    resolve_deadline = models.DateTimeField(null=True, blank=True)
+    ack_at           = models.DateTimeField(null=True, blank=True, help_text="When status changed from open")
+    ack_met          = models.BooleanField(null=True, blank=True)
+    resolve_met      = models.BooleanField(null=True, blank=True)
+
+    def __str__(self):
+        return f"SLA for incident #{self.incident_id}"
+
+
+class IOCWatchlist(models.Model):
+    """Tenant watchlist of IOCs — automatically matched against incoming alerts."""
+    TYPE_CHOICES = [
+        ("ip", "IP Address"),
+        ("domain", "Domain"),
+        ("hash", "File Hash"),
+        ("url", "URL"),
+        ("email", "Email"),
+        ("cve", "CVE ID"),
+    ]
+    tenant      = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="ioc_watchlist")
+    ioc_type    = models.CharField(max_length=20, choices=TYPE_CHOICES)
+    value       = models.CharField(max_length=512)
+    description = models.TextField(blank=True)
+    severity    = models.CharField(max_length=20, choices=Incident.SEVERITY_CHOICES, default="high")
+    source      = models.CharField(max_length=100, blank=True, help_text="e.g. MISP, OTX, manual")
+    active      = models.BooleanField(default=True)
+    hit_count   = models.IntegerField(default=0)
+    last_hit    = models.DateTimeField(null=True, blank=True)
+    added_by    = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("tenant", "ioc_type", "value")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"[{self.ioc_type}] {self.value}"
+
+
+class ThreatFeedEntry(models.Model):
+    """Cached threat feed entry pulled from MISP/OTX/external feeds."""
+    FEED_CHOICES = [
+        ("misp", "MISP"),
+        ("otx", "AlienVault OTX"),
+        ("abuseipdb", "AbuseIPDB"),
+        ("greynoise", "GreyNoise"),
+        ("emergingthreats", "Emerging Threats"),
+        ("feodo", "Feodo Tracker"),
+        ("urlhaus", "URLhaus"),
+    ]
+    feed        = models.CharField(max_length=30, choices=FEED_CHOICES)
+    ioc_type    = models.CharField(max_length=20)
+    value       = models.CharField(max_length=512)
+    context     = models.JSONField(default=dict)
+    confidence  = models.IntegerField(default=0, help_text="0–100")
+    severity    = models.CharField(max_length=20, default="medium")
+    first_seen  = models.DateTimeField(auto_now_add=True)
+    last_seen   = models.DateTimeField(auto_now=True)
+    expires_at  = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("feed", "ioc_type", "value")
+        ordering = ["-last_seen"]
+
+    def __str__(self):
+        return f"[{self.feed}] {self.ioc_type}:{self.value}"
+
+
+class ContainerScan(models.Model):
+    """Trivy container scan results per tenant."""
+    STATUS_CHOICES = [("pending", "Pending"), ("running", "Running"), ("done", "Done"), ("failed", "Failed")]
+
+    tenant      = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="container_scans")
+    image       = models.CharField(max_length=500)
+    status      = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
+    critical    = models.IntegerField(default=0)
+    high        = models.IntegerField(default=0)
+    medium      = models.IntegerField(default=0)
+    low         = models.IntegerField(default=0)
+    total       = models.IntegerField(default=0)
+    report      = models.JSONField(default=dict, blank=True)
+    error_msg   = models.TextField(blank=True)
+    scanned_at  = models.DateTimeField(auto_now=True)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-scanned_at"]
+
+    def __str__(self):
+        return f"{self.image} — {self.critical}C/{self.high}H"
+
+
+class AuditLog(models.Model):
+    """Immutable audit trail of all SOC user actions."""
+    ACTION_CHOICES = [
+        ("incident_create", "Incident Created"),
+        ("incident_update", "Incident Updated"),
+        ("incident_close",  "Incident Closed"),
+        ("ioc_search",      "IOC Searched"),
+        ("ioc_watchlist",   "IOC Added to Watchlist"),
+        ("brand_scan",      "Brand Scan Run"),
+        ("monitor_add",     "Monitor Added"),
+        ("patch_sync",      "Patch Sync Run"),
+        ("report_export",   "Report Exported"),
+        ("user_login",      "User Login"),
+        ("settings_change", "Settings Changed"),
+    ]
+
+    tenant      = models.ForeignKey("customers.Tenant", null=True, blank=True, on_delete=models.SET_NULL)
+    user        = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    action      = models.CharField(max_length=40, choices=ACTION_CHOICES)
+    detail      = models.TextField(blank=True)
+    ip_address  = models.GenericIPAddressField(null=True, blank=True)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} — {self.action} @ {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class VulnScan(models.Model):
+    """Vulnerability scan results from Nuclei, Nikto, ZAP, SQLMap, testssl.sh, OpenVAS."""
+
+    TOOL_CHOICES = [
+        ("nuclei",   "Nuclei"),
+        ("nikto",    "Nikto"),
+        ("zap",      "OWASP ZAP"),
+        ("sqlmap",   "SQLMap"),
+        ("testssl",  "testssl.sh"),
+        ("openvas",  "OpenVAS/GVM"),
+        ("demo",     "Demo (built-in)"),
+    ]
+    STATUS_CHOICES = [
+        ("pending",  "Pending"),
+        ("running",  "Running"),
+        ("done",     "Done"),
+        ("failed",   "Failed"),
+    ]
+
+    tenant      = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="vuln_scans")
+    tool        = models.CharField(max_length=20, choices=TOOL_CHOICES)
+    target      = models.CharField(max_length=500)
+    status      = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
+    critical    = models.IntegerField(default=0)
+    high        = models.IntegerField(default=0)
+    medium      = models.IntegerField(default=0)
+    low         = models.IntegerField(default=0)
+    total       = models.IntegerField(default=0)
+    report      = models.JSONField(default=dict, blank=True)
+    error_msg   = models.TextField(blank=True)
+    initiated_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="vuln_scans"
+    )
+    scanned_at  = models.DateTimeField(auto_now=True)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-scanned_at"]
+
+    def __str__(self):
+        return f"[{self.tool}] {self.target} — {self.status}"

@@ -5,7 +5,7 @@ urlpatterns = [
     # Dashboard
     path("", views.dashboard, name="dashboard"),
 
-    # Alerts
+    # Alerts / SIEM
     path("alerts/", views.alerts_view, name="alerts"),
     path("api/alerts/", views.api_alerts_json, name="api_alerts"),
 
@@ -14,8 +14,12 @@ urlpatterns = [
     path("incidents/new/", views.incident_create, name="incident_create"),
     path("incidents/<int:pk>/", views.incident_detail, name="incident_detail"),
 
+    # Threat Intelligence
+    path("threat-intel/", views.threat_intel_view, name="threat_intel"),
+
     # Brand Protection
     path("brand-protection/", views.brand_protection_view, name="brand_protection"),
+    path("brand-protection/settings/", views.brand_protection_settings_view, name="brand_protection_settings"),
 
     # Monitoring
     path("monitoring/", views.monitoring_view, name="monitoring"),
@@ -23,14 +27,32 @@ urlpatterns = [
     # Patch Management
     path("patch-management/", views.patch_management_view, name="patch_management"),
 
+    # Container Scanning (Trivy)
+    path("container-scans/", views.container_scan_view, name="container_scans"),
+
     # Backup Management
     path("backup/", views.backup_management_view, name="backup_management"),
 
-    # Threat Intelligence
-    path("threat-intel/", views.threat_intel_view, name="threat_intel"),
-
-    # Reports
+    # Reports & Exports
     path("reports/", views.reports_view, name="reports"),
     path("reports/export/incidents.csv", views.export_incidents_csv, name="export_incidents_csv"),
     path("reports/export/vulnerabilities.csv", views.export_vulnerabilities_csv, name="export_vulnerabilities_csv"),
+
+    # Risk Score (JSON API + page)
+    path("api/risk-score/", views.risk_score_view, name="risk_score"),
+
+    # Audit Log
+    path("audit-log/", views.audit_log_view, name="audit_log"),
+
+    # Vulnerability Scanner (Nuclei + Nikto + ZAP + SQLMap + testssl.sh + OpenVAS)
+    path("vuln-scan/", views.vuln_scan_view, name="vuln_scan"),
+
+    # OpenCTI Intelligence Hub
+    path("opencti/", views.opencti_view, name="opencti"),
+
+    # User Management
+    path("users/", views.users_management_view, name="users_management"),
+
+    # Settings / Integrations
+    path("settings/", views.settings_view, name="settings"),
 ]

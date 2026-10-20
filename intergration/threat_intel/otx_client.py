@@ -56,15 +56,13 @@ class OTXClient:
 def get_otx_client():
     """Get OTX client using stored platform credentials."""
     try:
-        from intergration.models import PlatformIntegration, PlatformIntegrationCredential
-        # OTX is stored as a sub-type; we look for it in the extra field of
-        # any integration credential, or as a dedicated record.
-        # For now check for a credential with otx_key in extra.
-        cred = PlatformIntegrationCredential.objects.filter(
-            extra__has_key="otx_api_key"
-        ).first()
-        if cred:
-            return OTXClient(api_key=cred.extra["otx_api_key"])
+        from intergration.models import PlatformIntegrationCredential
+        cred = PlatformIntegrationCredential.objects.get(
+            integration__integration_type="otx"
+        )
+        api_key = cred.token or cred.extra.get("api_key", "")
+        if api_key:
+            return OTXClient(api_key=api_key)
     except Exception:
         pass
     return None

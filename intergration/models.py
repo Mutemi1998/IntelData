@@ -8,15 +8,29 @@ class PlatformIntegration(models.Model):
     """
 
     TYPE_CHOICES = [
+        # SIEM
         ("wazuh",         "Wazuh SIEM"),
+        # Threat Intel
         ("misp",          "MISP Threat Intel"),
-        ("openvas",       "OpenVAS Scanner"),
+        ("opencti",       "OpenCTI"),
         ("virustotal",    "VirusTotal"),
-        ("uptime_kuma",   "Uptime Kuma Monitoring"),
+        ("shodan",        "Shodan"),
+        ("greynoise",     "GreyNoise"),
+        ("abuseipdb",     "AbuseIPDB"),
+        ("otx",           "AlienVault OTX"),
+        ("urlscan",       "URLScan.io"),
+        # Vulnerability Scanning
+        ("openvas",       "OpenVAS / GVM"),
+        ("zap",           "OWASP ZAP"),
+        # Monitoring
+        ("uptime_kuma",   "Uptime Kuma"),
         ("netdata",       "Netdata"),
         ("grafana",       "Grafana"),
-        ("shuffle",       "Shuffle SOAR"),
+        ("zabbix",        "Zabbix"),
+        ("prometheus",    "Prometheus"),
+        # Incident Response
         ("thehive",       "TheHive"),
+        ("shuffle",       "Shuffle SOAR"),
         ("cortex",        "Cortex"),
     ]
 

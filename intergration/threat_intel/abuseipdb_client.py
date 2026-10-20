@@ -58,11 +58,12 @@ class AbuseIPDBClient:
 def get_abuseipdb_client():
     try:
         from intergration.models import PlatformIntegrationCredential
-        cred = PlatformIntegrationCredential.objects.filter(
-            extra__has_key="abuseipdb_api_key"
-        ).first()
-        if cred:
-            return AbuseIPDBClient(api_key=cred.extra["abuseipdb_api_key"])
+        cred = PlatformIntegrationCredential.objects.get(
+            integration__integration_type="abuseipdb"
+        )
+        api_key = cred.token or cred.extra.get("api_key", "")
+        if api_key:
+            return AbuseIPDBClient(api_key=api_key)
     except Exception:
         pass
     return None

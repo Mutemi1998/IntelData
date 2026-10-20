@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Audit Log — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Audit Log</div>
+      <div class="topbar-sub">All user and system actions within your organization</div>
+    </div>
+    <div class="topbar-right">
+      <form method="get" style="display:flex;gap:8px;">
+        <select name="action_type" style="width:140px;">
+          <option value="">All Actions</option>
+          <option value="login" {% if request.GET.action_type == 'login' %}selected{% endif %}>Login</option>
+          <option value="alert" {% if request.GET.action_type == 'alert' %}selected{% endif %}>Alert</option>
+          <option value="incident" {% if request.GET.action_type == 'incident' %}selected{% endif %}>Incident</option>
+          <option value="scan" {% if request.GET.action_type == 'scan' %}selected{% endif %}>Scan</option>
+          <option value="config" {% if request.GET.action_type == 'config' %}selected{% endif %}>Config Change</option>
+        </select>
+        <select name="user" style="width:140px;">
+          <option value="">All Users</option>
+          {% for tu in team_members %}
+          <option value="{{ tu.user.id }}" {% if request.GET.user == tu.user.id|stringformat:"s" %}selected{% endif %}>{{ tu.user.get_full_name|default:tu.user.username }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Activity Log</span>
+        <span style="font-size:12px;color:var(--muted);">{{ logs|length }} entries</span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Resource</th><th>Details</th><th>IP</th></tr></thead>
+          <tbody>
+            {% for log in logs %}
+            <tr>
+              <td style="font-size:11px;color:var(--muted);white-space:nowrap;">{{ log.created_at|date:"d M H:i:s" }}</td>
+              <td>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <div class="avatar sm">{{ log.user.get_full_name|default:log.user.username|slice:":2"|upper }}</div>
+                  <span style="font-size:13px;">{{ log.user.get_full_name|default:log.user.username }}</span>
+                </div>
+              </td>
+              <td>
+                {% if log.action_type == 'login' %}<span class="badge badge-blue">Login</span>
+                {% elif log.action_type == 'alert' %}<span class="badge badge-amber">Alert</span>
+                {% elif log.action_type == 'incident' %}<span class="badge badge-red">Incident</span>
+                {% elif log.action_type == 'scan' %}<span class="badge badge-purple">Scan</span>
+                {% elif log.action_type == 'config' %}<span class="badge badge-muted">Config</span>
+                {% else %}<span class="badge badge-muted">{{ log.action_type|title }}</span>{% endif %}
+              </td>
+              <td style="font-size:12px;color:var(--muted2);">{{ log.resource|default:"—" }}</td>
+              <td style="font-size:12px;color:var(--muted);">{{ log.details|default:"—"|truncatechars:60 }}</td>
+              <td style="font-size:11px;color:var(--muted);font-family:monospace;">{{ log.ip_address|default:"—" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6"><div class="empty">No audit log entries found.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page_obj.has_other_pages %}
+      <div style="display:flex;justify-content:center;gap:8px;padding:14px;">
+        {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}" class="btn btn-outline btn-sm">← Prev</a>{% endif %}
+        <span style="font-size:12px;color:var(--muted);padding:6px 12px;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}" class="btn btn-outline btn-sm">Next →</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

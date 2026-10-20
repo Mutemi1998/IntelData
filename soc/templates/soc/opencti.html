@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}OpenCTI Hub — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">OpenCTI Hub</div>
+      <div class="topbar-sub">Cyber threat intelligence from OpenCTI</div>
+    </div>
+    <div class="topbar-right">
+      {% if connected %}
+      <span class="dot dot-green"></span>
+      <span style="font-size:12px;color:var(--green);">Connected</span>
+      {% else %}
+      <span class="dot dot-red"></span>
+      <span style="font-size:12px;color:var(--red);">Not connected</span>
+      <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">Configure</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    {% if not connected %}
+    <div class="panel">
+      <div class="panel-body" style="text-align:center;padding:48px 24px;">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.5" style="margin-bottom:14px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;">OpenCTI not configured</div>
+        <div style="color:var(--muted);font-size:13px;margin-bottom:18px;">Add your OpenCTI API token and base URL in Settings to enable threat intelligence.</div>
+        <a href="{% url 'settings' %}" class="btn btn-primary">Go to Settings</a>
+      </div>
+    </div>
+    {% else %}
+
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-label">Reports</div><div class="stat-num">{{ stats.reports|default:"—" }}</div></div>
+      <div class="stat-card"><div class="stat-label">Indicators</div><div class="stat-num">{{ stats.indicators|default:"—" }}</div></div>
+      <div class="stat-card"><div class="stat-label">Threat Actors</div><div class="stat-num">{{ stats.threat_actors|default:"—" }}</div></div>
+      <div class="stat-card"><div class="stat-label">Malware</div><div class="stat-num">{{ stats.malware|default:"—" }}</div></div>
+    </div>
+
+    <div class="grid-2" style="align-items:start;">
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Recent Reports</span></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>TLP</th><th>Published</th></tr></thead>
+            <tbody>
+              {% for r in reports %}
+              <tr>
+                <td>
+                  <div style="font-weight:500;font-size:13px;">{{ r.name|truncatechars:50 }}</div>
+                  {% if r.description %}<div style="font-size:11px;color:var(--muted);">{{ r.description|truncatechars:60 }}</div>{% endif %}
+                </td>
+                <td>{% if r.tlp %}<span class="badge badge-muted">{{ r.tlp }}</span>{% endif %}</td>
+                <td style="font-size:12px;color:var(--muted);">{{ r.published|date:"d M Y" }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="3"><div class="empty">No reports found.</div></td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Recent Indicators</span></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Indicator</th><th>Pattern</th><th>Score</th></tr></thead>
+            <tbody>
+              {% for ind in indicators %}
+              <tr>
+                <td style="font-family:monospace;font-size:12px;">{{ ind.name|truncatechars:40 }}</td>
+                <td><span class="badge badge-blue">{{ ind.pattern_type|default:"stix" }}</span></td>
+                <td>
+                  {% if ind.score >= 75 %}<span class="badge badge-red">{{ ind.score }}</span>
+                  {% elif ind.score >= 50 %}<span class="badge badge-amber">{{ ind.score }}</span>
+                  {% else %}<span class="badge badge-muted">{{ ind.score }}</span>{% endif %}
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="3"><div class="empty">No indicators found.</div></td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+</div>
+{% endblock %}
