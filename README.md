@@ -118,6 +118,37 @@ Scans run in a background thread; `/vuln-scan/` submits over AJAX and polls
 
 ---
 
+## Management commands
+
+| Command | Purpose |
+|---|---|
+| `bootstrap_platform` | Create public tenant, services, plans, admin user |
+| `configure_builtin_tools` | Mark keyless/Docker tools (Nuclei, Nikto, Trivy, Nmap, ZAP, dnstwist, CertStream, URLhaus, PhishStats, RDAP) active |
+| `pull_scanner_images [--only ...]` | Pre-pull scanner Docker images |
+| `run_scheduled_scans` | Launch due scheduled scans (cron/Celery beat) |
+
+## Scanner engines
+
+On-demand Docker engines on the vulnerability scanner page: **Nuclei, Nikto,
+OWASP ZAP, SQLMap, testssl.sh** plus the ProjectDiscovery recon family
+**subfinder, httpx, naabu, katana, dnsx, tlsx** and **Nmap**. Trivy powers the
+container-scan page. Each runs in a hardened throwaway container.
+
+## Wazuh (optional SIEM)
+
+The platform runs fully without Wazuh. To connect one, add a **Wazuh** entry in
+Settings → Integrations (base URL, port `55000`, API username/password). A quick
+local manager for testing:
+
+```bash
+docker run -d --name wazuh --restart unless-stopped \
+  --ulimit nofile=65536:65536 -p 55000:55000 -p 1514:1514 -p 1515:1515 \
+  wazuh/wazuh-manager:4.9.2       # API user/pass: wazuh / wazuh
+```
+
+Enroll agents on your real endpoints (not containers) pointing at the manager;
+they then appear under Agents, Monitoring and Patch Management.
+
 ## Deployment persistence
 
 Run as a service with the provided unit file (`deploy/inteldata.service`) or
