@@ -38,41 +38,36 @@
       <div class="panel-head"><span class="panel-title">Patch Queue</span></div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>Package / CVE</th><th>Affected Host</th><th>Severity</th><th>Status</th><th>Available Since</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Host</th><th>OS</th><th>Compliance</th><th>Open CVEs</th><th>SCA Score</th><th>Last Sync</th></tr></thead>
           <tbody>
             {% for patch in patches %}
             <tr>
               <td>
-                <div style="font-weight:500;font-size:13px;">{{ patch.package_name|default:patch.cve_id }}</div>
-                {% if patch.cve_id and patch.package_name %}<div style="font-size:11px;color:var(--muted);">{{ patch.cve_id }}</div>{% endif %}
+                <div style="font-weight:600;font-size:13px;">{{ patch.hostname|default:patch.agent_id }}</div>
+                <div style="font-size:11px;color:var(--muted);">agent {{ patch.agent_id }}</div>
               </td>
-              <td style="font-size:13px;">{{ patch.host|default:"All hosts" }}</td>
+              <td style="font-size:12px;color:var(--muted2);">{{ patch.os_platform }} {{ patch.os_version }}</td>
               <td>
-                {% if patch.severity == 'critical' %}<span class="badge badge-red">Critical</span>
-                {% elif patch.severity == 'important' or patch.severity == 'high' %}<span class="badge badge-amber">Important</span>
-                {% elif patch.severity == 'moderate' or patch.severity == 'medium' %}<span class="badge badge-blue">Moderate</span>
-                {% else %}<span class="badge badge-muted">Low</span>{% endif %}
+                {% if patch.status == 'patched' %}<span class="badge badge-green">Patched</span>
+                {% elif patch.status == 'missing' %}<span class="badge badge-red">Missing Patches</span>
+                {% elif patch.status == 'pending' %}<span class="badge badge-amber">Pending Reboot</span>
+                {% else %}<span class="badge badge-muted">Unknown</span>{% endif %}
               </td>
-              <td>
-                {% if patch.status == 'pending' %}<span class="badge badge-amber">Pending</span>
-                {% elif patch.status == 'applied' %}<span class="badge badge-green">Applied</span>
-                {% elif patch.status == 'scheduled' %}<span class="badge badge-blue">Scheduled</span>
-                {% elif patch.status == 'failed' %}<span class="badge badge-red">Failed</span>
-                {% else %}<span class="badge badge-muted">{{ patch.status|title }}</span>{% endif %}
-              </td>
-              <td style="font-size:12px;color:var(--muted);">{{ patch.available_since|date:"d M Y"|default:"—" }}</td>
-              <td>
-                {% if patch.status == 'pending' %}
-                <form method="post" style="display:inline;">{% csrf_token %}
-                  <input type="hidden" name="action" value="apply">
-                  <input type="hidden" name="patch_id" value="{{ patch.id }}">
-                  <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-                </form>
-                {% endif %}
-              </td>
+              <td><span class="badge {% if patch.cve_count %}badge-red{% else %}badge-muted{% endif %}">{{ patch.cve_count }}</span></td>
+              <td style="font-size:12px;">{% if patch.sca_score != None %}{{ patch.sca_score }}%{% else %}—{% endif %}</td>
+              <td style="font-size:12px;color:var(--muted);">{% if patch.last_sync %}{{ patch.last_sync|timesince }} ago{% else %}—{% endif %}</td>
             </tr>
             {% empty %}
-            <tr><td colspan="6"><div class="empty">All systems up to date.</div></td></tr>
+            <tr><td colspan="6">
+              <div class="empty" style="padding:28px 16px;line-height:1.7;">
+                {% if wazuh_configured %}
+                  No patch data yet. Click <strong>Sync from Wazuh</strong> above to pull CVE/SCA compliance from your enrolled agents.
+                {% else %}
+                  Patch &amp; CVE compliance is pulled from endpoint agents via Wazuh.<br>
+                  <a href="{% url 'settings' %}" style="color:var(--accent);">Connect a Wazuh manager →</a> then enroll agents to populate this view.
+                {% endif %}
+              </div>
+            </td></tr>
             {% endfor %}
           </tbody>
         </table>

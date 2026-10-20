@@ -39,28 +39,29 @@
       <div class="panel-head"><span class="panel-title">Scan History</span></div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>Image</th><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Status</th><th>Scanned</th></tr></thead>
-          <tbody>
+          <thead><tr><th>Image</th><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Total</th><th>Status</th><th>Scanned</th></tr></thead>
+          <tbody id="containerScanBody">
             {% for scan in scans %}
             <tr>
+              <td><div style="font-weight:600;font-family:monospace;font-size:12px;word-break:break-all;">{{ scan.image|default:"—" }}</div></td>
+              <td><span class="badge badge-red">{{ scan.critical }}</span></td>
+              <td><span class="badge badge-amber">{{ scan.high }}</span></td>
+              <td><span class="badge badge-blue">{{ scan.medium }}</span></td>
+              <td><span class="badge badge-muted">{{ scan.low }}</span></td>
+              <td style="font-weight:700;">{{ scan.total }}</td>
               <td>
-                <div style="font-weight:500;font-family:monospace;font-size:12px;">{{ scan.image_name }}</div>
-                {% if scan.image_tag %}<div style="font-size:11px;color:var(--muted);">:{{ scan.image_tag }}</div>{% endif %}
-              </td>
-              <td><span class="badge badge-red">{{ scan.critical_count|default:"0" }}</span></td>
-              <td><span class="badge badge-amber">{{ scan.high_count|default:"0" }}</span></td>
-              <td><span class="badge badge-blue">{{ scan.medium_count|default:"0" }}</span></td>
-              <td><span class="badge badge-muted">{{ scan.low_count|default:"0" }}</span></td>
-              <td>
-                {% if scan.status == 'clean' or scan.status == 'passed' %}<span class="badge badge-green">Clean</span>
-                {% elif scan.status == 'failed' or scan.status == 'vulnerable' %}<span class="badge badge-red">Vulnerable</span>
-                {% elif scan.status == 'running' or scan.status == 'scanning' %}<span class="badge badge-amber">Scanning…</span>
+                {% if scan.status == 'done' %}{% if scan.total == 0 %}<span class="badge badge-green">Clean</span>{% else %}<span class="badge badge-red">Vulnerable</span>{% endif %}
+                {% elif scan.status == 'failed' %}<span class="badge badge-red">Failed</span>
+                {% elif scan.status == 'running' or scan.status == 'pending' %}<span class="badge badge-amber">Scanning…</span>
                 {% else %}<span class="badge badge-muted">{{ scan.status|title }}</span>{% endif %}
               </td>
-              <td style="font-size:12px;color:var(--muted);">{{ scan.created_at|timesince }} ago</td>
+              <td style="font-size:12px;color:var(--muted);">{{ scan.scanned_at|timesince }} ago</td>
             </tr>
+            {% if scan.status == 'failed' and scan.error_msg %}
+            <tr style="background:rgba(239,68,68,.04);"><td colspan="8" style="padding:6px 16px 10px;font-size:11px;color:var(--red);"><strong>Error:</strong> {{ scan.error_msg|truncatechars:280 }}</td></tr>
+            {% endif %}
             {% empty %}
-            <tr><td colspan="7"><div class="empty">No container scans yet. Enter an image name above to scan.</div></td></tr>
+            <tr><td colspan="8"><div class="empty">No container scans yet. Enter an image name above (e.g. <code>nginx:latest</code>) to scan.</div></td></tr>
             {% endfor %}
           </tbody>
         </table>

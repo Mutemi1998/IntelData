@@ -9,29 +9,32 @@ class PlatformIntegration(models.Model):
 
     TYPE_CHOICES = [
         # SIEM
-        ("wazuh",         "Wazuh SIEM"),
+        ("wazuh", "Wazuh SIEM"), ("elastic", "Elastic Security"), ("splunk", "Splunk"),
+        ("graylog", "Graylog"), ("securityonion", "Security Onion"), ("suricata", "Suricata IDS"),
+        ("zeek", "Zeek"), ("sigma", "Sigma Rules"), ("chronicle", "Google SecOps"),
+        ("sentinel", "Microsoft Sentinel"),
         # Threat Intel
-        ("misp",          "MISP Threat Intel"),
-        ("opencti",       "OpenCTI"),
-        ("virustotal",    "VirusTotal"),
-        ("shodan",        "Shodan"),
-        ("greynoise",     "GreyNoise"),
-        ("abuseipdb",     "AbuseIPDB"),
-        ("otx",           "AlienVault OTX"),
-        ("urlscan",       "URLScan.io"),
+        ("virustotal", "VirusTotal"), ("shodan", "Shodan"), ("greynoise", "GreyNoise"),
+        ("abuseipdb", "AbuseIPDB"), ("otx", "AlienVault OTX"), ("urlscan", "URLScan.io"),
+        ("misp", "MISP"), ("opencti", "OpenCTI"), ("censys", "Censys"),
+        ("threatfox", "ThreatFox"), ("pulsedive", "Pulsedive"), ("intelx", "IntelligenceX"),
         # Vulnerability Scanning
-        ("openvas",       "OpenVAS / GVM"),
-        ("zap",           "OWASP ZAP"),
+        ("nuclei", "Nuclei"), ("openvas", "OpenVAS / GVM"), ("zap", "OWASP ZAP"),
+        ("nikto", "Nikto"), ("trivy", "Trivy"), ("nmap", "Nmap"), ("nessus", "Tenable Nessus"),
+        ("wpscan", "WPScan"), ("semgrep", "Semgrep"), ("qualys", "Qualys"),
         # Monitoring
-        ("uptime_kuma",   "Uptime Kuma"),
-        ("netdata",       "Netdata"),
-        ("grafana",       "Grafana"),
-        ("zabbix",        "Zabbix"),
-        ("prometheus",    "Prometheus"),
+        ("uptime_kuma", "Uptime Kuma"), ("netdata", "Netdata"), ("grafana", "Grafana"),
+        ("zabbix", "Zabbix"), ("prometheus", "Prometheus"), ("nagios", "Nagios"),
+        ("checkmk", "Checkmk"), ("datadog", "Datadog"), ("librenms", "LibreNMS"), ("cacti", "Cacti"),
         # Incident Response
-        ("thehive",       "TheHive"),
-        ("shuffle",       "Shuffle SOAR"),
-        ("cortex",        "Cortex"),
+        ("thehive", "TheHive"), ("shuffle", "Shuffle SOAR"), ("cortex", "Cortex"),
+        ("velociraptor", "Velociraptor"), ("iris", "DFIR-IRIS"), ("timesketch", "Timesketch"),
+        ("pagerduty", "PagerDuty"), ("opsgenie", "Opsgenie"), ("slack", "Slack"), ("jira", "Jira"),
+        # Brand Protection
+        ("dnstwist", "dnstwist"), ("certstream", "CertStream / CT"), ("phishtank", "PhishTank"),
+        ("openphish", "OpenPhish"), ("urlhaus", "URLhaus"), ("whoisxmlapi", "WHOIS XML API"),
+        ("urlscanio_bp", "URLScan.io (Brand)"), ("phishstats", "PhishStats"), ("spur", "Spur"),
+        ("rdap", "RDAP"),
     ]
 
     STATUS_CHOICES = [

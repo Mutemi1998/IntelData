@@ -14,31 +14,9 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
-# Built-in sample report so the UI can be demoed with no tools installed.
-DEMO_REPORT = {
-    "total": 5,
-    "counts": {"critical": 1, "high": 2, "medium": 1, "low": 1},
-    "findings": [
-        {"severity": "critical", "template_id": "CVE-2021-44228", "name": "Log4Shell RCE",
-         "description": "Log4Shell (Log4j JNDI) remote code execution detected on target endpoint."},
-        {"severity": "high", "template_id": "CVE-2022-26134", "name": "Confluence OGNL Injection",
-         "description": "Atlassian Confluence OGNL injection vulnerability."},
-        {"severity": "high", "template_id": "exposed-credentials", "name": "Default Credentials",
-         "description": "Default administrative credentials accepted."},
-        {"severity": "medium", "template_id": "cors-misconfiguration", "name": "Permissive CORS",
-         "description": "CORS policy reflects arbitrary origins."},
-        {"severity": "low", "template_id": "x-frame-options-missing", "name": "Missing X-Frame-Options",
-         "description": "X-Frame-Options header absent (clickjacking risk)."},
-    ],
-}
-
-
 def execute_scan(tool: str, target: str, options: dict | None = None) -> dict:
     """Run one scan synchronously and return a parsed report dict."""
     options = options or {}
-
-    if tool == "demo":
-        return dict(DEMO_REPORT)
 
     if tool == "nuclei":
         from intergration.vulnerability.nuclei_client import scan_target
@@ -80,6 +58,11 @@ def execute_scan(tool: str, target: str, options: dict | None = None) -> dict:
         if client:
             return client.get_severity_summary()
         return {"error": "OpenVAS is not configured. Add an OpenVAS/GVM integration."}
+
+    # ProjectDiscovery recon family + nmap (generic line-based runner).
+    from intergration.vulnerability.generic_client import TOOL_SPECS, scan as generic_scan
+    if tool in TOOL_SPECS:
+        return generic_scan(tool, target)
 
     return {"error": f"Unknown tool '{tool}'."}
 

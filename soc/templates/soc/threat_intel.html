@@ -70,6 +70,17 @@
               {% if data.country %}<div style="font-size:13px;color:var(--muted2);">Country: {{ data.country }}</div>{% endif %}
               {% if data.asn %}<div style="font-size:13px;color:var(--muted2);">ASN: {{ data.asn }}</div>{% endif %}
               {% if data.tags %}<div style="font-size:13px;color:var(--muted2);">Tags: {{ data.tags|join:", " }}</div>{% endif %}
+              {% if data.detail %}
+                {% if data.detail.items %}
+                <div style="margin-top:8px;display:grid;gap:4px;">
+                  {% for k, v in data.detail.items %}
+                    {% if v %}<div style="font-size:12px;color:var(--muted);"><span style="color:var(--muted2);font-family:monospace;">{{ k }}</span>: {% if v.0 is not None and v|length and k != 'registrar' and k != 'org' %}{{ v|join:", " }}{% else %}{{ v }}{% endif %}</div>{% endif %}
+                  {% endfor %}
+                </div>
+                {% else %}
+                <div style="font-size:12px;color:var(--muted);margin-top:6px;">{{ data.detail }}</div>
+                {% endif %}
+              {% endif %}
             </div>
             {% endif %}
           </div>

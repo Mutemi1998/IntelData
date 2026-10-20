@@ -133,7 +133,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="action" value="change_role">
                 <input type="hidden" name="tu_id" value="{{ tu.pk }}">
-                <select name="role" class="form-select" onchange="this.form.submit()" {% if tu.user == request.user %}disabled{% endif %}>
+                <select name="role" class="form-select" onchange="this.form.submit()">
                   {% for val, label in roles %}
                   <option value="{{ val }}" {% if tu.role == val %}selected{% endif %}>{{ label }}</option>
                   {% endfor %}

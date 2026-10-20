@@ -89,19 +89,9 @@
         <div class="step-label">Step 1 — Choose a scanner</div>
         <div class="tool-grid" id="toolGrid">
 
-          <!-- Demo -->
-          <label class="tool-card selected" data-tool="demo">
-            <input type="radio" name="tool" value="demo" checked>
-            <span class="avail-badge ready">✓ Built-in</span>
-            <span class="tool-icon">🧪</span>
-            <div class="tool-name">Demo</div>
-            <div class="tool-what">Built-in test mode. Returns sample findings so you can verify the UI without installing any tools.</div>
-            <div class="tool-tags"><span class="tag all">Always ready</span></div>
-          </label>
-
           <!-- Nuclei -->
-          <label class="tool-card {% if not tool_status.nuclei.available %}unavailable{% endif %}" data-tool="nuclei">
-            <input type="radio" name="tool" value="nuclei" {% if not tool_status.nuclei.available %}disabled{% endif %}>
+          <label class="tool-card selected {% if not tool_status.nuclei.available %}unavailable{% endif %}" data-tool="nuclei">
+            <input type="radio" name="tool" value="nuclei" checked {% if not tool_status.nuclei.available %}disabled{% endif %}>
             <span class="avail-badge {% if tool_status.nuclei.available %}ready{% else %}setup{% endif %}">
               {% if tool_status.nuclei.available %}✓ Ready{% else %}Not installed{% endif %}
             </span>
@@ -177,14 +167,62 @@
             {% if not tool_status.openvas.available %}<div class="install-hint">{{ tool_status.openvas.install }}</div>{% endif %}
           </label>
 
+
+          <!-- ProjectDiscovery recon family + Nmap -->
+          <label class="tool-card {% if not tool_status.subfinder.available %}unavailable{% endif %}" data-tool="subfinder">
+            <input type="radio" name="tool" value="subfinder" {% if not tool_status.subfinder.available %}disabled{% endif %}>
+            <span class="avail-badge {% if tool_status.subfinder.available %}ready{% else %}setup{% endif %}">{% if tool_status.subfinder.available %}✓ Ready{% else %}Docker{% endif %}</span>
+            <span class="tool-icon">🌐</span><div class="tool-name">Subfinder</div>
+            <div class="tool-what">Passive subdomain enumeration (ProjectDiscovery).</div>
+            <div class="tool-tags"><span class="tag web">Recon</span></div>
+          </label>
+          <label class="tool-card {% if not tool_status.httpx.available %}unavailable{% endif %}" data-tool="httpx">
+            <input type="radio" name="tool" value="httpx" {% if not tool_status.httpx.available %}disabled{% endif %}>
+            <span class="avail-badge {% if tool_status.httpx.available %}ready{% else %}setup{% endif %}">{% if tool_status.httpx.available %}✓ Ready{% else %}Docker{% endif %}</span>
+            <span class="tool-icon">📡</span><div class="tool-name">httpx</div>
+            <div class="tool-what">HTTP probing: status, title, tech stack, server.</div>
+            <div class="tool-tags"><span class="tag web">Recon</span></div>
+          </label>
+          <label class="tool-card {% if not tool_status.naabu.available %}unavailable{% endif %}" data-tool="naabu">
+            <input type="radio" name="tool" value="naabu" {% if not tool_status.naabu.available %}disabled{% endif %}>
+            <span class="avail-badge {% if tool_status.naabu.available %}ready{% else %}setup{% endif %}">{% if tool_status.naabu.available %}✓ Ready{% else %}Docker{% endif %}</span>
+            <span class="tool-icon">🔌</span><div class="tool-name">Naabu</div>
+            <div class="tool-what">Fast TCP port discovery (top 100 ports).</div>
+            <div class="tool-tags"><span class="tag net">Network</span></div>
+          </label>
+          <label class="tool-card {% if not tool_status.katana.available %}unavailable{% endif %}" data-tool="katana">
+            <input type="radio" name="tool" value="katana" {% if not tool_status.katana.available %}disabled{% endif %}>
+            <span class="avail-badge {% if tool_status.katana.available %}ready{% else %}setup{% endif %}">{% if tool_status.katana.available %}✓ Ready{% else %}Docker{% endif %}</span>
+            <span class="tool-icon">🕸️</span><div class="tool-name">Katana</div>
+            <div class="tool-what">Web crawler / endpoint discovery.</div>
+            <div class="tool-tags"><span class="tag web">Recon</span></div>
+          </label>
+          <label class="tool-card {% if not tool_status.dnsx.available %}unavailable{% endif %}" data-tool="dnsx">
+            <input type="radio" name="tool" value="dnsx" {% if not tool_status.dnsx.available %}disabled{% endif %}>
+            <span class="avail-badge {% if tool_status.dnsx.available %}ready{% else %}setup{% endif %}">{% if tool_status.dnsx.available %}✓ Ready{% else %}Docker{% endif %}</span>
+            <span class="tool-icon">🧭</span><div class="tool-name">dnsx</div>
+            <div class="tool-what">DNS resolution & record toolkit.</div>
+            <div class="tool-tags"><span class="tag net">DNS</span></div>
+          </label>
+          <label class="tool-card {% if not tool_status.tlsx.available %}unavailable{% endif %}" data-tool="tlsx">
+            <input type="radio" name="tool" value="tlsx" {% if not tool_status.tlsx.available %}disabled{% endif %}>
+            <span class="avail-badge {% if tool_status.tlsx.available %}ready{% else %}setup{% endif %}">{% if tool_status.tlsx.available %}✓ Ready{% else %}Docker{% endif %}</span>
+            <span class="tool-icon">📜</span><div class="tool-name">tlsx</div>
+            <div class="tool-what">TLS certificate data grabber (SAN, CN, expiry).</div>
+            <div class="tool-tags"><span class="tag tls">TLS</span></div>
+          </label>
+          <label class="tool-card {% if not tool_status.nmap.available %}unavailable{% endif %}" data-tool="nmap">
+            <input type="radio" name="tool" value="nmap" {% if not tool_status.nmap.available %}disabled{% endif %}>
+            <span class="avail-badge {% if tool_status.nmap.available %}ready{% else %}setup{% endif %}">{% if tool_status.nmap.available %}✓ Ready{% else %}Docker{% endif %}</span>
+            <span class="tool-icon">🗺️</span><div class="tool-name">Nmap</div>
+            <div class="tool-what">Network port/service scan (connect scan).</div>
+            <div class="tool-tags"><span class="tag net">Network</span></div>
+          </label>
+
         </div>
 
         <!-- Per-tool options -->
-        <div id="opts-demo" class="opts-panel">
-          <div class="opts-title">🧪 Demo options</div>
-          <div style="font-size:11px;color:var(--muted);">Returns 5 sample findings (1 critical, 2 high, 1 medium, 1 low). No real network requests are made. Target field is ignored.</div>
-        </div>
-        <div id="opts-nuclei" class="opts-panel" style="display:none;">
+        <div id="opts-nuclei" class="opts-panel">
           <div class="opts-title">🔬 Nuclei options</div>
           <label style="font-size:11px;color:var(--muted2);display:block;margin-bottom:6px;">Severity filter</label>
           <select name="severity" style="background:var(--s3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:6px;font-size:12px;">
@@ -353,11 +391,18 @@ const toolHints = {
   sqlmap:  "URL with parameters: https://example.com/page?id=1",
   testssl: "Hostname or IP — port configured below (default 443).",
   openvas: "IP address, hostname, or CIDR range.",
+  subfinder: "A domain, e.g. example.com",
+  httpx: "URL or host to probe.",
+  naabu: "Host or IP for port discovery.",
+  katana: "URL to crawl, e.g. https://example.com",
+  dnsx: "A domain to resolve.",
+  tlsx: "Host (TLS) to inspect.",
+  nmap: "Host or IP to scan.",
 };
 
-let selectedTool = 'demo';
+let selectedTool = 'nuclei';
 
-const allTools = ['demo','nuclei','nikto','zap','sqlmap','testssl','openvas'];
+const allTools = ['nuclei','nikto','zap','sqlmap','testssl','openvas','subfinder','httpx','naabu','katana','dnsx','tlsx','nmap'];
 
 function selectTool(tool) {
   selectedTool = tool;
@@ -382,7 +427,7 @@ document.querySelectorAll('.tool-card:not(.unavailable)').forEach(card => {
   });
 });
 
-selectTool('demo');
+selectTool('nuclei');
 
 // ── AJAX scan submit + live polling (no page reload) ────────────────────────
 const form = document.getElementById('scanForm');

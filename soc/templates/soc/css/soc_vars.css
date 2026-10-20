@@ -1,12 +1,57 @@
-/* SOC design tokens — referenced inline in templates */
+/* ─── IntelData SOC design tokens — cyber-security theme ─────────────────────
+   Deep navy canvas, cyan/teal primary, neon-green success. Variable names are
+   kept stable so every template picks up the theme automatically. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-  --bg:#0a0c10; --s1:#111419; --s2:#181c24; --s3:#1e2433;
-  --border:#1e2330; --border2:#252d40;
-  --accent:#3b82f6; --green:#10b981; --amber:#f59e0b; --red:#ef4444; --purple:#8b5cf6;
-  --text:#e2e8f0; --muted:#64748b; --muted2:#94a3b8;
+  /* surfaces */
+  --bg:#070b12; --s1:#0d131d; --s2:#121a26; --s3:#18212f;
+  --border:#1b2636; --border2:#243247;
+  /* brand palette — cyber cyan + neon green */
+  --accent:#22d3ee;        /* cyan — primary */
+  --accent2:#0ea5b7;       /* darker cyan for gradients/hover */
+  --green:#22c55e; --amber:#f59e0b; --red:#ef4444; --purple:#8b5cf6;
+  /* text */
+  --text:#e6edf6; --muted:#64748b; --muted2:#9fb2c8;
+  --glow:0 0 0 1px rgba(34,211,238,.25), 0 6px 22px -8px rgba(34,211,238,.35);
 }
-body { background:var(--bg); color:var(--text); font-family:'Inter','Segoe UI',system-ui,sans-serif; font-size:14px; min-height:100vh; }
-::-webkit-scrollbar { width:5px; }
+html { -webkit-text-size-adjust:100%; }
+body {
+  background:
+    radial-gradient(1200px 600px at 15% -5%, rgba(34,211,238,.06), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(139,92,246,.05), transparent 55%),
+    linear-gradient(180deg, #070b12 0%, #070a10 100%);
+  background-attachment: fixed;
+  color:var(--text);
+  font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+  font-size:14px; min-height:100vh; letter-spacing:.1px;
+}
+a { color:var(--accent); text-decoration:none; }
+a:hover { color:#67e8f9; }
+code, pre, .mono { font-family:'JetBrains Mono','SFMono-Regular',ui-monospace,Menlo,Consolas,monospace; }
+
+/* scrollbars */
+::-webkit-scrollbar { width:7px; height:7px; }
 ::-webkit-scrollbar-track { background:transparent; }
-::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:4px; }
+::-webkit-scrollbar-thumb:hover { background:var(--accent2); }
+
+/* primary buttons get a subtle cyber glow + gradient */
+.btn-primary {
+  background:linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%) !important;
+  border:1px solid rgba(34,211,238,.5) !important; color:#042027 !important;
+  font-weight:700 !important; box-shadow:0 2px 14px -6px rgba(34,211,238,.6);
+}
+.btn-primary:hover { filter:brightness(1.08); box-shadow:var(--glow); }
+
+/* status dots (used on monitoring/threat-intel) */
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; vertical-align:middle; }
+.dot-green { background:var(--green); box-shadow:0 0 8px rgba(34,197,94,.7); }
+.dot-red { background:var(--red); box-shadow:0 0 8px rgba(239,68,68,.6); }
+.dot-muted { background:var(--border2); }
+
+/* topbar title reads as a SOC console header */
+.topbar-title {
+  background:linear-gradient(90deg,#e6edf6, #9fb2c8);
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+  font-weight:800; letter-spacing:.2px;
+}

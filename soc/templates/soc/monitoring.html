@@ -20,10 +20,8 @@
       <span class="dot {% if tool.connected %}dot-green{% else %}dot-muted{% endif %}"></span>
       <span style="font-size:12px;color:var(--muted2);margin-right:10px;">{{ tool.name }}</span>
       {% endfor %}
-      <form method="post" style="display:inline;">{% csrf_token %}
-        <input type="hidden" name="action" value="sync_uptime_kuma">
-        <button type="submit" class="btn btn-outline btn-sm">↻ Sync</button>
-      </form>
+      <button type="button" id="refreshBtn" class="btn btn-outline btn-sm">↻ Refresh checks</button>
+      <button type="button" id="syncBtn" class="btn btn-outline btn-sm">⤓ Sync Kuma</button>
       <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">⚙ Settings</a>
     </div>
   </div>
@@ -98,7 +96,7 @@
           <button type="button" onclick="document.getElementById('add-check-form').classList.toggle('hidden')" class="btn btn-outline btn-sm">+ Add</button>
         </div>
         <div id="add-check-form" class="hidden" style="padding:14px 16px;border-bottom:1px solid var(--border);">
-          <form method="post" style="display:grid;grid-template-columns:1fr 1fr 110px auto;gap:8px;align-items:end;">
+          <form method="post" id="addCheckForm" style="display:grid;grid-template-columns:1fr 1fr 110px auto;gap:8px;align-items:end;">
             {% csrf_token %}
             <input type="hidden" name="action" value="add_check">
             <div>
@@ -118,29 +116,24 @@
         </div>
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Target</th><th>Type</th><th>Status</th><th></th></tr></thead>
-            <tbody>
+            <thead><tr><th>Name</th><th>Target</th><th>Type</th><th>Status</th><th>Latency</th><th></th></tr></thead>
+            <tbody id="checksBody">
               {% for c in checks %}
-              <tr>
+              <tr data-check="{{ c.pk }}">
                 <td style="font-weight:500;font-size:13px;">{{ c.name }}</td>
                 <td style="font-size:11px;font-family:monospace;color:var(--muted);">{{ c.target|truncatechars:30 }}</td>
                 <td style="font-size:12px;color:var(--muted2);">{{ c.get_check_type_display }}</td>
-                <td>
+                <td class="st">
                   {% if c.status == "up" %}<span class="badge badge-green">Up</span>
                   {% elif c.status == "down" %}<span class="badge badge-red">Down</span>
                   {% elif c.status == "degraded" %}<span class="badge badge-amber">Degraded</span>
                   {% else %}<span class="badge badge-muted">{{ c.status|title }}</span>{% endif %}
                 </td>
-                <td>
-                  <form method="post" style="display:inline;">{% csrf_token %}
-                    <input type="hidden" name="action" value="delete_check">
-                    <input type="hidden" name="check_id" value="{{ c.pk }}">
-                    <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Remove?')">✕</button>
-                  </form>
-                </td>
+                <td style="font-size:12px;color:var(--muted);">{% if c.response_ms %}{{ c.response_ms }} ms{% else %}—{% endif %}</td>
+                <td><button type="button" class="btn btn-danger btn-sm del-check" data-id="{{ c.pk }}">✕</button></td>
               </tr>
               {% empty %}
-              <tr><td colspan="5"><div class="empty">No service checks yet. Click + Add above.</div></td></tr>
+              <tr class="empty-row"><td colspan="6"><div class="empty">No service checks yet. Click + Add above.</div></td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -220,4 +213,58 @@
   </div>
 </div>
 </div>
+<script>
+(function(){
+  const csrftoken = (document.querySelector('[name=csrfmiddlewaretoken]')||{}).value;
+  const body = document.getElementById('checksBody');
+  function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+  function toast(msg, err){
+    const page=document.querySelector('.page');const d=document.createElement('div');
+    d.className='alert-msg '+(err?'error':'success');d.textContent=msg;
+    page.insertBefore(d,page.firstChild);setTimeout(()=>d.remove(),5000);
+  }
+  function post(data){
+    return fetch(window.location.href,{method:'POST',headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrftoken},body:new URLSearchParams(data)}).then(r=>r.json());
+  }
+  function badge(s){
+    const map={up:'badge-green',down:'badge-red',degraded:'badge-amber'};
+    return '<span class="badge '+(map[s]||'badge-muted')+'">'+esc(s.charAt(0).toUpperCase()+s.slice(1))+'</span>';
+  }
+  function refreshTable(){
+    return fetch("{% url 'api_monitors' %}",{headers:{'X-Requested-With':'XMLHttpRequest'}}).then(r=>r.json()).then(d=>{
+      if(!d.checks.length){ body.innerHTML='<tr class="empty-row"><td colspan="6"><div class="empty">No service checks yet. Click + Add above.</div></td></tr>'; return; }
+      body.innerHTML=d.checks.map(c=>`<tr data-check="${c.id}">
+        <td style="font-weight:500;font-size:13px;">${esc(c.name)}</td>
+        <td style="font-size:11px;font-family:monospace;color:var(--muted);">${esc(c.target)}</td>
+        <td style="font-size:12px;color:var(--muted2);">${esc(c.type)}</td>
+        <td class="st">${badge(c.status)}</td>
+        <td style="font-size:12px;color:var(--muted);">${c.response_ms?c.response_ms+' ms':'—'}</td>
+        <td><button type="button" class="btn btn-danger btn-sm del-check" data-id="${c.id}">✕</button></td></tr>`).join('');
+    });
+  }
+  // Add check
+  const addForm=document.getElementById('addCheckForm');
+  if(addForm) addForm.addEventListener('submit',function(e){
+    e.preventDefault();
+    const fd=Object.fromEntries(new FormData(addForm));
+    post(fd).then(d=>{toast(d.message,!d.ok);addForm.reset();refreshTable();}).catch(()=>toast('Failed to add',true));
+  });
+  // Delete (event delegation)
+  if(body) body.addEventListener('click',function(e){
+    const b=e.target.closest('.del-check'); if(!b) return;
+    if(!confirm('Remove this check?')) return;
+    post({action:'delete_check',check_id:b.dataset.id}).then(d=>{toast(d.message,!d.ok);refreshTable();});
+  });
+  // Refresh all
+  const rb=document.getElementById('refreshBtn');
+  if(rb) rb.addEventListener('click',function(){
+    rb.disabled=true;rb.textContent='Refreshing…';
+    post({action:'refresh'}).then(d=>{toast(d.message,!d.ok);return refreshTable();}).finally(()=>{rb.disabled=false;rb.textContent='↻ Refresh checks';});
+  });
+  const sb=document.getElementById('syncBtn');
+  if(sb) sb.addEventListener('click',function(){
+    sb.disabled=true;post({action:'sync_uptime_kuma'}).then(d=>{toast(d.message,!d.ok);return refreshTable();}).finally(()=>{sb.disabled=false;});
+  });
+})();
+</script>
 {% endblock %}

@@ -23,6 +23,7 @@ urlpatterns = [
 
     # Monitoring
     path("monitoring/", views.monitoring_view, name="monitoring"),
+    path("api/monitors/", views.api_monitors, name="api_monitors"),
 
     # Patch Management
     path("patch-management/", views.patch_management_view, name="patch_management"),

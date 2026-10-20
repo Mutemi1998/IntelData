@@ -37,6 +37,40 @@ def _tenant_or_403(request):
     return m
 
 
+def _probe_monitor(check):
+    """Actively probe a MonitorCheck's target and persist up/down + latency."""
+    import socket, time
+    target = (check.target or "").strip()
+    status, ms = "unknown", None
+    t0 = time.time()
+    try:
+        if check.check_type in ("http", "https") or target.startswith(("http://", "https://")):
+            import requests
+            url = target if target.startswith("http") else f"http://{target}"
+            r = requests.get(url, timeout=8, allow_redirects=True,
+                             headers={"User-Agent": "IntelData-Monitor/1.0"}, verify=False)
+            ms = int((time.time() - t0) * 1000)
+            status = "up" if r.status_code < 400 else ("degraded" if r.status_code < 500 else "down")
+        else:
+            # tcp / ping / dns → TCP connect (ICMP needs root)
+            host = target.replace("https://", "").replace("http://", "").split("/")[0]
+            port = 443 if "https" in target else 80
+            if ":" in host:
+                host, p = host.rsplit(":", 1)
+                port = int(p) if p.isdigit() else port
+            with socket.create_connection((host, port), timeout=8):
+                ms = int((time.time() - t0) * 1000)
+                status = "up"
+    except Exception:
+        status = "down"
+    from django.utils import timezone as _tz
+    check.status = status
+    check.response_ms = ms
+    check.last_check = _tz.now()
+    check.save(update_fields=["status", "response_ms", "last_check"])
+    return check
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Dashboard (existing, enhanced with real counts)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -397,17 +431,30 @@ def monitoring_view(request):
 
     if request.method == "POST":
         action = request.POST.get("action")
+        is_xhr = request.headers.get("X-Requested-With") == "XMLHttpRequest"
         if action == "add_check":
-            MonitorCheck.objects.create(
+            chk = MonitorCheck.objects.create(
                 tenant     = tenant,
                 name       = request.POST.get("name", "").strip(),
                 target     = request.POST.get("target", "").strip(),
                 check_type = request.POST.get("check_type", "http"),
             )
+            _probe_monitor(chk)  # probe immediately so status is real
+            if is_xhr:
+                return JsonResponse({"ok": True, "message": f"Monitor '{chk.name}' added ({chk.status})."})
             messages.success(request, "Monitor added.")
         elif action == "delete_check":
             MonitorCheck.objects.filter(pk=request.POST.get("check_id"), tenant=tenant).delete()
+            if is_xhr:
+                return JsonResponse({"ok": True, "message": "Monitor removed."})
             messages.success(request, "Monitor removed.")
+        elif action == "refresh":
+            for chk in MonitorCheck.objects.filter(tenant=tenant):
+                _probe_monitor(chk)
+            if is_xhr:
+                return JsonResponse({"ok": True, "message": "All checks refreshed."})
+            messages.success(request, "All checks refreshed.")
+            return redirect("monitoring")
         elif action == "sync_uptime_kuma":
             try:
                 from intergration.monitoring.uptime_kuma_client import get_uptime_kuma_client
@@ -429,6 +476,10 @@ def monitoring_view(request):
                     messages.warning(request, "Uptime Kuma not configured.")
             except Exception as e:
                 messages.error(request, f"Sync failed: {e}")
+            if is_xhr:
+                return JsonResponse({"ok": True, "message": "Uptime Kuma sync attempted."})
+        if is_xhr:
+            return JsonResponse({"ok": True, "message": "Done."})
         return redirect("monitoring")
 
     checks = MonitorCheck.objects.filter(tenant=tenant)
@@ -581,8 +632,11 @@ def patch_management_view(request):
         try:
             from intergration.wazuh.agents import get_agents
             from intergration.wazuh.client import get_platform_wazuh_client
-            agents = get_agents(tenant)
             client = get_platform_wazuh_client()
+            if client is None:
+                messages.warning(request, "Wazuh isn't connected. Connect a Wazuh manager in Settings → Integrations to pull patch/CVE data from your endpoints.")
+                return redirect("patch_management")
+            agents = get_agents(tenant)
             for agent in agents:
                 agent_id = agent.get("id")
                 vuln_data = client.get(f"/vulnerability/{agent_id}", params={"limit": 1, "offset": 0})
@@ -605,16 +659,25 @@ def patch_management_view(request):
         return redirect("patch_management")
 
     patches = PatchStatus.objects.filter(tenant=tenant)
+    from django.db.models import Sum
     stats = {
         "patched":  patches.filter(status="patched").count(),
         "missing":  patches.filter(status="missing").count(),
         "pending":  patches.filter(status="pending").count(),
         "unknown":  patches.filter(status="unknown").count(),
     }
+    from intergration.wazuh.client import is_wazuh_configured
     return render(request, "soc/patch_management.html", {
         "patches":    patches,
         "stats":      stats,
         "membership": m,
+        "wazuh_configured": is_wazuh_configured(),
+        # stat-card keys the template reads
+        "critical_patches": patches.filter(status="missing").count(),
+        "important_patches": patches.filter(status="pending").count(),
+        "pending_count":    patches.filter(status="pending").count(),
+        "applied_count":    patches.filter(status="patched").count(),
+        "total_cves":       patches.aggregate(n=Sum("cve_count"))["n"] or 0,
     })
 
 
@@ -668,6 +731,7 @@ def threat_intel_view(request):
     tenant = m.tenant
 
     results = {}
+    ioc_results = {}
     query      = ""
     query_type = "ip"
 
@@ -704,6 +768,13 @@ def threat_intel_view(request):
 
         AuditLog.objects.create(tenant=tenant, user=request.user, action="ioc_search",
                                 detail=f"{query_type}:{query}", ip_address=request.META.get("REMOTE_ADDR"))
+
+        # Free, no-key sources so IOC lookup always returns useful data.
+        from intergration.threat_intel import free_intel
+        try:
+            ioc_results = free_intel.lookup(query, query_type)
+        except Exception as e:
+            ioc_results = {"Free intel": {"source": "free", "error": str(e)[:160]}}
 
         # 1. AbuseIPDB (IPs only)
         if query_type == "ip":
@@ -805,6 +876,35 @@ def threat_intel_view(request):
         except Exception as e:
             results["opencti_error"] = str(e)
 
+        # Fold any configured premium-API results into the normalised view.
+        ab = results.get("abuseipdb") or {}
+        if ab and "error" not in ab:
+            data = ab.get("data", ab)
+            score = data.get("abuseConfidenceScore")
+            if score is not None:
+                ioc_results["AbuseIPDB"] = {
+                    "source": "AbuseIPDB", "malicious": score >= 50, "suspicious": 0 < score < 50,
+                    "reputation": f"Abuse confidence {score}%",
+                    "country": data.get("countryCode", ""),
+                    "tags": [f"{data.get('totalReports',0)} reports"],
+                }
+        vt = results.get("virustotal_summary") or {}
+        if vt:
+            mal = vt.get("malicious", 0)
+            ioc_results["VirusTotal"] = {
+                "source": "VirusTotal", "malicious": mal > 0, "suspicious": vt.get("suspicious", 0) > 0,
+                "reputation": f"{mal} engine(s) flagged malicious",
+                "tags": results.get("virustotal_threats", [])[:6],
+            }
+        gn = results.get("greynoise") or {}
+        if gn and "error" not in gn and gn.get("classification"):
+            ioc_results["GreyNoise"] = {
+                "source": "GreyNoise", "malicious": gn.get("classification") == "malicious",
+                "suspicious": gn.get("classification") == "unknown",
+                "reputation": gn.get("classification", "").title(),
+                "tags": [gn.get("name", "")] if gn.get("name") else [],
+            }
+
         # Check against local IOC watchlist
         results["watchlist_hits"] = list(
             IOCWatchlist.objects.filter(tenant=tenant, value__icontains=query, active=True).values(
@@ -853,6 +953,8 @@ def threat_intel_view(request):
         "query":         query,
         "query_type":    query_type,
         "results":       results,
+        "ioc_results":   ioc_results,
+        "last_ioc":      query,
         "recent_events": recent_events,
         "watchlist":     watchlist,
         "query_types":   [("ip", "IP Address"), ("domain", "Domain"), ("hash", "File Hash"), ("url", "URL")],
@@ -1069,18 +1171,13 @@ def vuln_scan_view(request):
                                 detail=f"{tool} scan of {target}",
                                 ip_address=request.META.get("REMOTE_ADDR"))
 
-        # Demo runs inline (instant); real tools run in a background thread so
-        # a multi-minute container scan never blocks the request.
-        from soc.scan_runner import execute_scan, apply_result, run_scan_async
-        if tool == "demo":
-            apply_result(scan, execute_scan("demo", target))
-            msg = f"Demo scan complete: {scan.total} issue(s)."
-            level = "success"
-        else:
-            run_scan_async(scan.id, tool, target, options)
-            msg = (f"{scan.get_tool_display()} scan started against {target}. "
-                   "Results will update below automatically.")
-            level = "info"
+        # Scans run in a background thread so a multi-minute container scan
+        # never blocks the request; the UI polls for results.
+        from soc.scan_runner import run_scan_async
+        run_scan_async(scan.id, tool, target, options)
+        msg = (f"{scan.get_tool_display()} scan started against {target}. "
+               "Results will update below automatically.")
+        level = "info"
 
         # AJAX submit → return JSON so the page never reloads.
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
@@ -1115,6 +1212,28 @@ def vuln_scan_view(request):
         "any_available": any(v["available"] for v in tool_status.values()),
         "docker_enabled": use_docker() and docker_runner.docker_available(),
         "default_target": getattr(settings_mod, "SCANNER_DEFAULT_TARGET", ""),
+    })
+
+
+@login_required
+def api_monitors(request):
+    """JSON list of the tenant's monitor checks + summary, for the AJAX UI."""
+    m = _tenant_or_403(request)
+    checks = MonitorCheck.objects.filter(tenant=m.tenant).order_by("name")
+    rows = [{
+        "id": c.pk, "name": c.name, "target": c.target,
+        "type": c.get_check_type_display(), "status": c.status,
+        "response_ms": c.response_ms,
+        "last_check": c.last_check.strftime("%H:%M:%S") if c.last_check else "—",
+    } for c in checks]
+    return JsonResponse({
+        "checks": rows,
+        "stats": {
+            "total": len(rows),
+            "up": sum(1 for r in rows if r["status"] == "up"),
+            "down": sum(1 for r in rows if r["status"] == "down"),
+            "degraded": sum(1 for r in rows if r["status"] == "degraded"),
+        },
     })
 
 
@@ -1234,14 +1353,22 @@ def users_management_view(request):
         elif action == "change_role":
             tu_id = request.POST.get("tu_id")
             new_role = request.POST.get("role")
+            if new_role not in dict(TenantUser.ROLE_CHOICES):
+                messages.error(request, "Invalid role.")
+                return redirect("users_management")
             try:
                 tu = TenantUser.objects.get(pk=tu_id, tenant=tenant)
-                if tu.role in TenantUser.ROLE_CHOICES or new_role in dict(TenantUser.ROLE_CHOICES):
-                    tu.role = new_role
-                    tu.save()
-                    messages.success(request, f"Updated {tu.user.username} to {new_role}.")
+                # Never allow the last tenant admin to be demoted (lockout guard).
+                if tu.role == "tenant_admin" and new_role != "tenant_admin":
+                    admins = TenantUser.objects.filter(tenant=tenant, role="tenant_admin").count()
+                    if admins <= 1:
+                        messages.error(request, "You cannot remove the last tenant admin. Promote another user first.")
+                        return redirect("users_management")
+                tu.role = new_role
+                tu.save()
+                messages.success(request, f"Updated {tu.user.username} to {tu.get_role_display()}.")
             except TenantUser.DoesNotExist:
-                pass
+                messages.error(request, "User not found.")
         elif action == "remove":
             tu_id = request.POST.get("tu_id")
             try:
@@ -1270,35 +1397,78 @@ def users_management_view(request):
 
 # All integration types with their metadata
 INTEGRATION_META = {
-    # SIEM / Core
-    "wazuh":        {"label": "Wazuh SIEM",          "icon": "shield",  "group": "SIEM",            "fields": ["base_url", "port", "username", "password"], "desc": "Security Information & Event Management"},
-    # Threat Intel
-    "virustotal":   {"label": "VirusTotal",           "icon": "search",  "group": "Threat Intel",    "fields": ["token"], "desc": "File and URL malware scanning"},
-    "shodan":       {"label": "Shodan",               "icon": "globe",   "group": "Threat Intel",    "fields": ["token"], "desc": "Internet-wide device intelligence"},
-    "greynoise":    {"label": "GreyNoise",            "icon": "wifi",    "group": "Threat Intel",    "fields": ["token"], "desc": "Internet background noise analysis"},
-    "abuseipdb":    {"label": "AbuseIPDB",            "icon": "flag",    "group": "Threat Intel",    "fields": ["token"], "desc": "IP abuse and blocklist database"},
-    "otx":          {"label": "AlienVault OTX",       "icon": "rss",     "group": "Threat Intel",    "fields": ["token"], "desc": "Open threat exchange indicators"},
-    "urlscan":      {"label": "URLScan.io",           "icon": "link",    "group": "Threat Intel",    "fields": ["token"], "desc": "Website scanning and analysis"},
-    "misp":         {"label": "MISP",                 "icon": "share-2", "group": "Threat Intel",    "fields": ["base_url", "token"], "desc": "Malware Information Sharing Platform"},
-    "opencti":      {"label": "OpenCTI",              "icon": "layers",  "group": "Threat Intel",    "fields": ["base_url", "token"], "desc": "Cyber threat intelligence platform"},
-    # Vulnerability Scanning
-    "zap":          {"label": "OWASP ZAP",            "icon": "zap",     "group": "Vulnerability",   "fields": ["base_url", "token"], "desc": "Web application security scanner"},
-    "openvas":      {"label": "OpenVAS / GVM",        "icon": "activity","group": "Vulnerability",   "fields": ["base_url", "username", "password"], "desc": "Open-source vulnerability scanner"},
-    # Monitoring
-    "uptime_kuma":  {"label": "Uptime Kuma",          "icon": "heart",   "group": "Monitoring",      "fields": ["base_url", "token"], "desc": "Self-hosted uptime monitoring"},
-    "netdata":      {"label": "Netdata",              "icon": "bar-chart","group": "Monitoring",     "fields": ["base_url", "token"], "desc": "Real-time performance monitoring"},
-    "grafana":      {"label": "Grafana",              "icon": "trending-up","group": "Monitoring",   "fields": ["base_url", "token"], "desc": "Metrics and dashboard platform"},
-    "zabbix":       {"label": "Zabbix",               "icon": "monitor", "group": "Monitoring",      "fields": ["base_url", "token"], "desc": "Enterprise monitoring solution"},
-    "prometheus":   {"label": "Prometheus",           "icon": "database","group": "Monitoring",      "fields": ["base_url"], "desc": "Metrics collection and alerting"},
-    # Incident Response
-    "thehive":      {"label": "TheHive",              "icon": "briefcase","group": "Incident Response","fields": ["base_url", "token"], "desc": "Security incident response platform"},
-    "shuffle":      {"label": "Shuffle SOAR",         "icon": "repeat",  "group": "Incident Response","fields": ["base_url", "token"], "desc": "Security orchestration and automation"},
-    "cortex":       {"label": "Cortex",               "icon": "cpu",     "group": "Incident Response","fields": ["base_url", "token"], "desc": "Observable analysis and response"},
-    # Brand Protection
-    "phishtank":    {"label": "PhishTank",            "icon": "flag",    "group": "Brand Protection", "fields": ["token"], "desc": "Phishing URL database and verification"},
-    "whoisxmlapi":  {"label": "WHOIS XML API",        "icon": "globe",   "group": "Brand Protection", "fields": ["token"], "desc": "Domain registration and WHOIS lookup"},
-    "urlscanio_bp": {"label": "URLScan.io (Brand)",   "icon": "link",    "group": "Brand Protection", "fields": ["token"], "desc": "Scan suspicious brand-abuse URLs"},
-    "certstream":   {"label": "CertStream / CT Logs", "icon": "shield",  "group": "Brand Protection", "fields": ["base_url"], "desc": "Monitor certificate transparency for brand domains"},
+    # ── SIEM / Core (top tools) ──────────────────────────────────────────
+    "wazuh":        {"label": "Wazuh SIEM",       "icon": "shield",  "group": "SIEM",         "fields": ["base_url", "port", "username", "password"], "desc": "Security information & event management + XDR"},
+    "elastic":      {"label": "Elastic Security", "icon": "database","group": "SIEM",         "fields": ["base_url", "username", "password"], "desc": "Elastic SIEM / ELK detections"},
+    "splunk":       {"label": "Splunk",           "icon": "database","group": "SIEM",         "fields": ["base_url", "token"], "desc": "Enterprise SIEM & log analytics"},
+    "graylog":      {"label": "Graylog",          "icon": "layers",  "group": "SIEM",         "fields": ["base_url", "token"], "desc": "Centralised log management"},
+    "securityonion":{"label": "Security Onion",   "icon": "shield",  "group": "SIEM",         "fields": ["base_url", "username", "password"], "desc": "Threat hunting & NSM distro"},
+    "suricata":     {"label": "Suricata IDS",     "icon": "activity","group": "SIEM",         "fields": ["base_url"], "desc": "Network IDS/IPS (EVE JSON)"},
+    "zeek":         {"label": "Zeek",             "icon": "activity","group": "SIEM",         "fields": ["base_url"], "desc": "Network security monitor"},
+    "sigma":        {"label": "Sigma Rules",      "icon": "file",    "group": "SIEM",         "fields": ["base_url"], "desc": "Generic detection-rule format"},
+    "chronicle":    {"label": "Google SecOps",    "icon": "cloud",   "group": "SIEM",         "fields": ["base_url", "token"], "desc": "Chronicle cloud SIEM"},
+    "sentinel":     {"label": "Microsoft Sentinel","icon": "cloud",  "group": "SIEM",         "fields": ["base_url", "token"], "desc": "Azure cloud-native SIEM"},
+
+    # ── Threat Intelligence (top tools) ──────────────────────────────────
+    "virustotal":   {"label": "VirusTotal",       "icon": "search",  "group": "Threat Intel", "fields": ["token"], "desc": "File/URL/IP malware reputation"},
+    "shodan":       {"label": "Shodan",           "icon": "globe",   "group": "Threat Intel", "fields": ["token"], "desc": "Internet-wide device intelligence"},
+    "greynoise":    {"label": "GreyNoise",        "icon": "wifi",    "group": "Threat Intel", "fields": ["token"], "desc": "Internet background-noise analysis"},
+    "abuseipdb":    {"label": "AbuseIPDB",        "icon": "flag",    "group": "Threat Intel", "fields": ["token"], "desc": "IP abuse & blocklist database"},
+    "otx":          {"label": "AlienVault OTX",   "icon": "rss",     "group": "Threat Intel", "fields": ["token"], "desc": "Open threat exchange indicators"},
+    "urlscan":      {"label": "URLScan.io",       "icon": "link",    "group": "Threat Intel", "fields": ["token"], "desc": "Website scanning & analysis"},
+    "misp":         {"label": "MISP",             "icon": "share-2", "group": "Threat Intel", "fields": ["base_url", "token"], "desc": "Threat-intel sharing platform"},
+    "opencti":      {"label": "OpenCTI",          "icon": "layers",  "group": "Threat Intel", "fields": ["base_url", "token"], "desc": "Cyber threat-intelligence platform"},
+    "censys":       {"label": "Censys",           "icon": "globe",   "group": "Threat Intel", "fields": ["username", "token"], "desc": "Internet asset & host intel"},
+    "threatfox":    {"label": "ThreatFox",        "icon": "flag",    "group": "Threat Intel", "fields": ["token"], "desc": "abuse.ch IOC database"},
+    "pulsedive":    {"label": "Pulsedive",        "icon": "activity","group": "Threat Intel", "fields": ["token"], "desc": "Community threat intelligence"},
+
+    # ── Vulnerability Scanning (top tools) ───────────────────────────────
+    "nuclei":       {"label": "Nuclei",           "icon": "zap",     "group": "Vulnerability","fields": [], "desc": "Template-based scanner (on-demand Docker)"},
+    "zap":          {"label": "OWASP ZAP",        "icon": "zap",     "group": "Vulnerability","fields": ["base_url", "token"], "desc": "Web-app DAST scanner"},
+    "openvas":      {"label": "OpenVAS / GVM",    "icon": "activity","group": "Vulnerability","fields": ["base_url", "username", "password"], "desc": "Network vulnerability scanner"},
+    "nikto":        {"label": "Nikto",            "icon": "search",  "group": "Vulnerability","fields": [], "desc": "Web-server scanner (on-demand Docker)"},
+    "trivy":        {"label": "Trivy",            "icon": "box",     "group": "Vulnerability","fields": [], "desc": "Container & filesystem CVE scanner"},
+    "nmap":         {"label": "Nmap",             "icon": "activity","group": "Vulnerability","fields": [], "desc": "Port & service scanner (on-demand Docker)"},
+    "nessus":       {"label": "Tenable Nessus",   "icon": "shield",  "group": "Vulnerability","fields": ["base_url", "token"], "desc": "Commercial vulnerability scanner"},
+    "wpscan":       {"label": "WPScan",           "icon": "search",  "group": "Vulnerability","fields": ["token"], "desc": "WordPress vulnerability scanner"},
+    "semgrep":      {"label": "Semgrep",          "icon": "code",    "group": "Vulnerability","fields": ["token"], "desc": "Static analysis / SAST"},
+    "qualys":       {"label": "Qualys",           "icon": "cloud",   "group": "Vulnerability","fields": ["base_url", "username", "password"], "desc": "Cloud vulnerability management"},
+
+    # ── Monitoring (top tools) ───────────────────────────────────────────
+    "uptime_kuma":  {"label": "Uptime Kuma",      "icon": "heart",   "group": "Monitoring",   "fields": ["base_url", "token"], "desc": "Self-hosted uptime monitoring"},
+    "netdata":      {"label": "Netdata",          "icon": "bar-chart","group": "Monitoring",  "fields": ["base_url", "token"], "desc": "Real-time performance monitoring"},
+    "grafana":      {"label": "Grafana",          "icon": "trending-up","group": "Monitoring","fields": ["base_url", "token"], "desc": "Metrics dashboards & alerting"},
+    "zabbix":       {"label": "Zabbix",           "icon": "monitor", "group": "Monitoring",   "fields": ["base_url", "token"], "desc": "Enterprise monitoring"},
+    "prometheus":   {"label": "Prometheus",       "icon": "database","group": "Monitoring",   "fields": ["base_url"], "desc": "Metrics collection & alerting"},
+    "nagios":       {"label": "Nagios",           "icon": "monitor", "group": "Monitoring",   "fields": ["base_url", "token"], "desc": "Infrastructure monitoring"},
+    "checkmk":      {"label": "Checkmk",          "icon": "monitor", "group": "Monitoring",   "fields": ["base_url", "token"], "desc": "IT infrastructure monitoring"},
+    "datadog":      {"label": "Datadog",          "icon": "cloud",   "group": "Monitoring",   "fields": ["token"], "desc": "Cloud monitoring & observability"},
+    "librenms":     {"label": "LibreNMS",         "icon": "activity","group": "Monitoring",   "fields": ["base_url", "token"], "desc": "Network monitoring (SNMP)"},
+    "cacti":        {"label": "Cacti",            "icon": "bar-chart","group": "Monitoring",  "fields": ["base_url", "token"], "desc": "Graphing & RRDtool monitoring"},
+
+    # ── Incident Response / SOAR (top tools) ─────────────────────────────
+    "thehive":      {"label": "TheHive",          "icon": "briefcase","group": "Incident Response","fields": ["base_url", "token"], "desc": "Incident-response case management"},
+    "shuffle":      {"label": "Shuffle SOAR",     "icon": "repeat",  "group": "Incident Response","fields": ["base_url", "token"], "desc": "Security orchestration & automation"},
+    "cortex":       {"label": "Cortex",           "icon": "cpu",     "group": "Incident Response","fields": ["base_url", "token"], "desc": "Observable analysis engine"},
+    "velociraptor": {"label": "Velociraptor",     "icon": "search",  "group": "Incident Response","fields": ["base_url", "token"], "desc": "Endpoint DFIR & hunting"},
+    "iris":         {"label": "DFIR-IRIS",        "icon": "briefcase","group": "Incident Response","fields": ["base_url", "token"], "desc": "Collaborative IR platform"},
+    "timesketch":   {"label": "Timesketch",       "icon": "clock",   "group": "Incident Response","fields": ["base_url", "token"], "desc": "Forensic timeline analysis"},
+    "pagerduty":    {"label": "PagerDuty",        "icon": "bell",    "group": "Incident Response","fields": ["token"], "desc": "On-call & incident alerting"},
+    "opsgenie":     {"label": "Opsgenie",         "icon": "bell",    "group": "Incident Response","fields": ["token"], "desc": "Alerting & on-call management"},
+    "slack":        {"label": "Slack",            "icon": "message", "group": "Incident Response","fields": ["token"], "desc": "ChatOps notifications (webhook)"},
+    "jira":         {"label": "Jira",             "icon": "briefcase","group": "Incident Response","fields": ["base_url", "username", "token"], "desc": "Ticketing & issue tracking"},
+
+    # ── Brand Protection (top tools) ─────────────────────────────────────
+    "dnstwist":     {"label": "dnstwist",         "icon": "globe",   "group": "Brand Protection", "fields": [], "desc": "Typosquat / lookalike domain detection (built-in)"},
+    "certstream":   {"label": "CertStream / CT",  "icon": "shield",  "group": "Brand Protection", "fields": ["base_url"], "desc": "Certificate-transparency monitoring (built-in)"},
+    "phishtank":    {"label": "PhishTank",        "icon": "flag",    "group": "Brand Protection", "fields": ["token"], "desc": "Phishing URL verification"},
+    "openphish":    {"label": "OpenPhish",        "icon": "flag",    "group": "Brand Protection", "fields": ["token"], "desc": "Phishing intelligence feed"},
+    "urlhaus":      {"label": "URLhaus",          "icon": "link",    "group": "Brand Protection", "fields": [], "desc": "abuse.ch malicious-URL feed (built-in)"},
+    "whoisxmlapi":  {"label": "WHOIS XML API",    "icon": "globe",   "group": "Brand Protection", "fields": ["token"], "desc": "Domain registration / WHOIS"},
+    "urlscanio_bp": {"label": "URLScan.io (Brand)","icon": "link",   "group": "Brand Protection", "fields": ["token"], "desc": "Scan suspicious brand-abuse URLs"},
+    "phishstats":   {"label": "PhishStats",       "icon": "flag",    "group": "Brand Protection", "fields": [], "desc": "Real-time phishing stats feed (built-in)"},
+    "spur":         {"label": "Spur",             "icon": "wifi",    "group": "Brand Protection", "fields": ["token"], "desc": "Anonymous-infra / VPN detection"},
+    "rdap":         {"label": "RDAP",             "icon": "globe",   "group": "Brand Protection", "fields": [], "desc": "Registration data lookup (built-in)"},
 }
 
 FIELD_LABELS = {

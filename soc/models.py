@@ -431,7 +431,13 @@ class VulnScan(models.Model):
         ("sqlmap",   "SQLMap"),
         ("testssl",  "testssl.sh"),
         ("openvas",  "OpenVAS/GVM"),
-        ("demo",     "Demo (built-in)"),
+        ("subfinder","Subfinder"),
+        ("httpx",    "httpx"),
+        ("naabu",    "Naabu"),
+        ("katana",   "Katana"),
+        ("dnsx",     "dnsx"),
+        ("tlsx",     "tlsx"),
+        ("nmap",     "Nmap"),
     ]
     STATUS_CHOICES = [
         ("pending",  "Pending"),
