@@ -4,6 +4,7 @@ from django.http import HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from django.contrib import messages
+from django.conf import settings as settings_mod
 import csv
 import json
 
@@ -12,6 +13,7 @@ from soc.models import (
     Incident, IncidentComment, BrandDomain, MonitorCheck, PatchStatus, BackupJob,
     TenantRiskScore, IOCWatchlist, ThreatFeedEntry, ContainerScan, AuditLog, VulnScan,
 )
+from subscriptions.utils import require_service, within_user_limit
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -202,6 +204,7 @@ def incident_create(request):
 # ─────────────────────────────────────────────────────────────────────────────
 
 @login_required
+@require_service("brand_protection", "Brand protection")
 def brand_protection_view(request):
     m = _tenant_or_403(request)
     tenant = m.tenant
@@ -881,6 +884,7 @@ def risk_score_view(request):
 # ─────────────────────────────────────────────────────────────────────────────
 
 @login_required
+@require_service("vuln_scanning", "Container scanning")
 def container_scan_view(request):
     m = _tenant_or_403(request)
     tenant = m.tenant
@@ -888,22 +892,32 @@ def container_scan_view(request):
     if request.method == "POST":
         image = request.POST.get("image", "").strip()
         if image:
-            from intergration.vulnerability.trivy_client import scan_image, parse_trivy_report
-            raw = scan_image(image)
-            parsed = parse_trivy_report(raw)
-            scan = ContainerScan.objects.create(
-                tenant=tenant,
-                image=image,
-                status="done" if "error" not in parsed else "failed",
-                critical=parsed.get("counts", {}).get("critical", 0),
-                high=parsed.get("counts", {}).get("high", 0),
-                medium=parsed.get("counts", {}).get("medium", 0),
-                low=parsed.get("counts", {}).get("low", 0),
-                total=parsed.get("total", 0),
-                report=parsed,
-                error_msg=parsed.get("error", ""),
-            )
-            messages.success(request, f"Scan complete: {parsed.get('total',0)} vulns found.")
+            scan = ContainerScan.objects.create(tenant=tenant, image=image, status="running")
+
+            # Trivy image scans (DB download + analysis) can take a while, so
+            # run in a background thread and let the page poll for the result.
+            import threading
+
+            def _worker(scan_id, img):
+                from django.db import connection
+                from intergration.vulnerability.trivy_client import scan_image, parse_trivy_report
+                try:
+                    parsed = parse_trivy_report(scan_image(img))
+                    counts = parsed.get("counts", {})
+                    ContainerScan.objects.filter(pk=scan_id).update(
+                        status="done" if "error" not in parsed else "failed",
+                        critical=counts.get("critical", 0), high=counts.get("high", 0),
+                        medium=counts.get("medium", 0), low=counts.get("low", 0),
+                        total=parsed.get("total", 0), report=parsed,
+                        error_msg=parsed.get("error", ""),
+                    )
+                except Exception as exc:
+                    ContainerScan.objects.filter(pk=scan_id).update(status="failed", error_msg=str(exc)[:1000])
+                finally:
+                    connection.close()
+
+            threading.Thread(target=_worker, args=(scan.id, image), daemon=True).start()
+            messages.info(request, f"Scanning image {image}… results will appear shortly.")
         return redirect("container_scans")
 
     scans = ContainerScan.objects.filter(tenant=tenant)
@@ -1022,151 +1036,74 @@ def export_vulnerabilities_csv(request):
 # ─────────────────────────────────────────────────────────────────────────────
 
 @login_required
+@require_service("vuln_scanning", "Vulnerability scanning")
 def vuln_scan_view(request):
     m = _tenant_or_403(request)
     tenant = m.tenant
 
+    from intergration.vulnerability.registry import tool_availability, use_docker
+    from intergration.vulnerability import docker_runner
+
     if request.method == "POST":
         tool   = request.POST.get("tool", "nuclei")
-        target = request.POST.get("target", "").strip()
+        target = (request.POST.get("target", "").strip()
+                  or getattr(settings_mod, "SCANNER_DEFAULT_TARGET", ""))
 
         if not target:
             messages.error(request, "Please enter a target.")
             return redirect("vuln_scan")
 
-        # Create scan record
+        options = {
+            "severity": request.POST.get("severity", "critical,high,medium"),
+            "ssl": request.POST.get("ssl") == "on" or target.startswith("https"),
+            "level": request.POST.get("level", 1),
+            "risk": request.POST.get("risk", 1),
+            "port": request.POST.get("port", 443),
+        }
+
         scan = VulnScan.objects.create(
-            tenant=tenant,
-            tool=tool,
-            target=target,
-            status="running",
-            initiated_by=request.user,
+            tenant=tenant, tool=tool, target=target,
+            status="running", initiated_by=request.user,
         )
+        AuditLog.objects.create(tenant=tenant, user=request.user, action="brand_scan",
+                                detail=f"{tool} scan of {target}",
+                                ip_address=request.META.get("REMOTE_ADDR"))
 
-        # Run the selected tool
-        try:
-            parsed = {}
-            if tool == "demo":
-                # Built-in demo mode — no external tools required
-                parsed = {
-                    "total": 5,
-                    "counts": {"critical": 1, "high": 2, "medium": 1, "low": 1},
-                    "findings": [
-                        {"severity": "critical", "template_id": "CVE-2021-44228", "description": "Log4Shell RCE detected on target endpoint"},
-                        {"severity": "high", "template_id": "CVE-2022-26134", "description": "Confluence OGNL injection vulnerability"},
-                        {"severity": "high", "template_id": "exposed-credentials", "description": "Default credentials accepted on admin panel"},
-                        {"severity": "medium", "template_id": "cors-misconfiguration", "description": "Permissive CORS policy allows arbitrary origins"},
-                        {"severity": "low", "template_id": "x-frame-options-missing", "description": "Missing X-Frame-Options header (clickjacking risk)"},
-                    ],
-                }
-            elif tool == "nuclei":
-                from intergration.vulnerability.nuclei_client import scan_target
-                sev = request.POST.get("severity", "critical,high,medium")
-                parsed = scan_target(target, severity=sev)
-            elif tool == "nikto":
-                from intergration.vulnerability.nikto_client import scan_target
-                ssl = request.POST.get("ssl") == "on"
-                parsed = scan_target(target, ssl=ssl)
-            elif tool == "zap":
-                from intergration.vulnerability.zap_client import get_zap_client
-                client = get_zap_client()
-                if client:
-                    parsed = client.get_alerts_summary(base_url=target)
-                else:
-                    parsed = {"error": "ZAP is not configured. Add a ZAP integration credential."}
-            elif tool == "sqlmap":
-                from intergration.vulnerability.sqlmap_client import scan_url
-                parsed = scan_url(target, level=int(request.POST.get("level", 1)), risk=int(request.POST.get("risk", 1)))
-            elif tool == "testssl":
-                from intergration.vulnerability.testssl_client import scan_host
-                # Extract host and port from target
-                host = target.replace("https://", "").replace("http://", "").split("/")[0]
-                port = 443 if "https" in target else int(request.POST.get("port", 443))
-                parsed = scan_host(host, port=port)
-            elif tool == "openvas":
-                from intergration.vulnerability.openvas_client import get_openvas_client
-                client = get_openvas_client()
-                if client:
-                    parsed = client.get_severity_summary()
-                else:
-                    parsed = {"error": "OpenVAS is not configured. Add an OpenVAS integration credential."}
+        # Demo runs inline (instant); real tools run in a background thread so
+        # a multi-minute container scan never blocks the request.
+        from soc.scan_runner import execute_scan, apply_result, run_scan_async
+        if tool == "demo":
+            apply_result(scan, execute_scan("demo", target))
+            msg = f"Demo scan complete: {scan.total} issue(s)."
+            level = "success"
+        else:
+            run_scan_async(scan.id, tool, target, options)
+            msg = (f"{scan.get_tool_display()} scan started against {target}. "
+                   "Results will update below automatically.")
+            level = "info"
 
-            if "error" in parsed:
-                scan.status = "failed"
-                scan.error_msg = parsed["error"]
-            else:
-                counts = parsed.get("counts", {})
-                scan.status  = "done"
-                scan.critical = counts.get("critical", 0)
-                scan.high    = counts.get("high", counts.get("High", 0))
-                scan.medium  = counts.get("medium", counts.get("Medium", 0))
-                scan.low     = counts.get("low", counts.get("Low", 0))
-                scan.total   = parsed.get("total", parsed.get("total_issues", sum(counts.values())))
-                # Normalize findings so every dict has consistent keys
-                findings = parsed.get("findings", [])
-                normalized = []
-                for f in findings:
-                    if isinstance(f, dict):
-                        f.setdefault("title", f.get("name", f.get("template_id", "Finding")))
-                        f.setdefault("template_id", f.get("title", ""))
-                        f.setdefault("description", "")
-                        f.setdefault("severity", "info")
-                        f.setdefault("references", [])
-                        normalized.append(f)
-                parsed["findings"] = normalized
-                scan.report  = parsed
+        # AJAX submit → return JSON so the page never reloads.
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({
+                "ok": True, "scan_id": scan.id, "tool": scan.get_tool_display(),
+                "target": target, "status": scan.status, "message": msg, "level": level,
+            })
 
-            scan.save()
-
-            if scan.status == "done":
-                messages.success(request, f"{scan.get_tool_display()} scan complete: {scan.total} issue(s) found.")
-            else:
-                messages.error(request, f"Scan failed: {scan.error_msg[:200]}")
-
-        except Exception as e:
-            scan.status   = "failed"
-            scan.error_msg = str(e)
-            scan.save()
-            messages.error(request, f"Scan error: {e}")
-
+        getattr(messages, level)(request, msg)
         from django.urls import reverse
         return redirect(reverse("vuln_scan") + "#scan-history")
 
     scans = VulnScan.objects.filter(tenant=tenant).select_related("initiated_by").order_by("-created_at")[:50]
-
-    # Check which tools are actually available/installed
-    from intergration.vulnerability.nuclei_client import is_nuclei_available
-    from intergration.vulnerability.nikto_client import is_nikto_available
-    from intergration.vulnerability.sqlmap_client import is_sqlmap_available
-    from intergration.vulnerability.testssl_client import is_testssl_available
-
-    # ZAP and OpenVAS need credentials (API-based), check credential config
-    def _has_cred(itype):
-        try:
-            from intergration.models import PlatformIntegrationCredential
-            return PlatformIntegrationCredential.objects.filter(
-                integration__integration_type=itype
-            ).exists()
-        except Exception:
-            return False
-
-    tool_status = {
-        "demo":    {"available": True,                   "type": "builtin", "install": "Always available — use to verify the UI works"},
-        "nuclei":  {"available": is_nuclei_available(),  "type": "binary",  "install": "go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest"},
-        "nikto":   {"available": is_nikto_available(),   "type": "binary",  "install": "apt install nikto"},
-        "zap":     {"available": _has_cred("zap"),       "type": "api",     "install": "Configure ZAP API key in Settings → Integrations"},
-        "sqlmap":  {"available": is_sqlmap_available(),  "type": "binary",  "install": "apt install sqlmap  or  pip install sqlmap"},
-        "testssl": {"available": is_testssl_available(), "type": "binary",  "install": "apt install testssl.sh  or  git clone https://github.com/drwetter/testssl.sh"},
-        "openvas": {"available": _has_cred("openvas"),   "type": "api",     "install": "Configure OpenVAS/GVM URL in Settings → Integrations"},
-    }
+    tool_status = tool_availability()
 
     install_ref = [
-        {"name": "Nuclei",       "install": "go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest", "notes": "9000+ templates. Requires Go 1.21+"},
-        {"name": "Nikto",        "install": "apt install nikto",           "notes": "Web server scanner. Perl-based, no extra deps."},
-        {"name": "OWASP ZAP",    "install": "apt install zaproxy  or  snap install zaproxy", "notes": "Start ZAP in daemon mode then add API key in Settings."},
-        {"name": "SQLMap",       "install": "apt install sqlmap",          "notes": "Also: pip install sqlmap. Python 3 required."},
-        {"name": "testssl.sh",   "install": "apt install testssl.sh",      "notes": "Or: git clone https://github.com/drwetter/testssl.sh"},
-        {"name": "OpenVAS/GVM",  "install": "apt install openvas && gvm-setup", "notes": "Add GVM URL + username/password in Settings → Integrations."},
+        {"name": "Nuclei",     "install": "Docker: projectdiscovery/nuclei (auto)",  "notes": "9000+ templates, template-based scanner."},
+        {"name": "Nikto",      "install": "Docker: sullo/nikto (auto)",              "notes": "Web server misconfiguration scanner."},
+        {"name": "OWASP ZAP",  "install": "Docker: ghcr.io/zaproxy/zaproxy (auto)",  "notes": "Baseline passive web-app scan."},
+        {"name": "SQLMap",     "install": "Docker: parrotsec/sqlmap (auto)",         "notes": "SQL-injection detection. Authorised targets only."},
+        {"name": "testssl.sh", "install": "Docker: drwetter/testssl.sh (auto)",      "notes": "TLS/SSL configuration audit (read-only)."},
+        {"name": "Trivy",      "install": "Docker: aquasec/trivy (auto)",            "notes": "Container image & filesystem CVE scanner."},
+        {"name": "OpenVAS/GVM","install": "Connect in Settings → Integrations",      "notes": "Network vulnerability scanner (API)."},
     ]
 
     return render(request, "soc/vuln_scan.html", {
@@ -1176,7 +1113,38 @@ def vuln_scan_view(request):
         "tool_status": tool_status,
         "install_ref": install_ref,
         "any_available": any(v["available"] for v in tool_status.values()),
+        "docker_enabled": use_docker() and docker_runner.docker_available(),
+        "default_target": getattr(settings_mod, "SCANNER_DEFAULT_TARGET", ""),
     })
+
+
+@login_required
+def api_scan_status(request):
+    """JSON status for the tenant's scans so the vuln-scan page can poll."""
+    m = _tenant_or_403(request)
+    scan_id = request.GET.get("id")
+    qs = VulnScan.objects.filter(tenant=m.tenant)
+    if scan_id:
+        qs = qs.filter(pk=scan_id)
+    scans = []
+    for s in qs.select_related("initiated_by").order_by("-created_at")[:50]:
+        findings = (s.report or {}).get("findings", []) if isinstance(s.report, dict) else []
+        scans.append({
+            "id": s.id, "tool": s.tool, "tool_display": s.get_tool_display(),
+            "target": s.target, "status": s.status, "status_display": s.get_status_display(),
+            "critical": s.critical, "high": s.high, "medium": s.medium, "low": s.low,
+            "total": s.total, "error": s.error_msg[:300] if s.error_msg else "",
+            "when": s.scanned_at.strftime("%d %b %Y %H:%M") if s.scanned_at else "",
+            "by": s.initiated_by.username if s.initiated_by else "—",
+            "findings": [
+                {"severity": f.get("severity", "info"),
+                 "id": f.get("template_id") or f.get("name") or "finding",
+                 "description": (f.get("description") or f.get("finding") or "")[:160]}
+                for f in findings[:5] if isinstance(f, dict)
+            ],
+        })
+    running = sum(1 for s in scans if s["status"] in ("running", "pending"))
+    return JsonResponse({"scans": scans, "running": running})
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1235,6 +1203,10 @@ def users_management_view(request):
             username = request.POST.get("username", "").strip()
             email    = request.POST.get("email", "").strip()
             role     = request.POST.get("role", "readonly")
+            ok, current, limit = within_user_limit(tenant)
+            if not ok:
+                messages.error(request, f"Your plan allows {limit} users ({current} in use). Upgrade to add more.")
+                return redirect("users_management")
             if username or email:
                 from accounts.models import User as SocUser
                 user_qs = SocUser.objects.filter(email=email) if email else SocUser.objects.filter(username=username)

@@ -99,7 +99,7 @@
                 <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Assigned To</td><td style="font-size:13px;">
                   {% if incident.assigned_to %}{{ incident.assigned_to.get_full_name|default:incident.assigned_to.username }}{% else %}<span style="color:var(--muted)">Unassigned</span>{% endif %}
                 </td></tr>
-                <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Reported By</td><td style="font-size:13px;">{{ incident.reported_by.get_full_name|default:incident.reported_by.username }}</td></tr>
+                <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Assigned To</td><td style="font-size:13px;">{% if incident.assigned_to %}{{ incident.assigned_to.get_full_name|default:incident.assigned_to.username }}{% else %}Unassigned{% endif %}</td></tr>
                 <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Created</td><td style="font-size:13px;">{{ incident.created_at|date:"d M Y H:i" }}</td></tr>
                 {% if incident.resolved_at %}<tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Resolved</td><td style="font-size:13px;">{{ incident.resolved_at|date:"d M Y H:i" }}</td></tr>{% endif %}
               </tbody>

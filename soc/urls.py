@@ -46,6 +46,7 @@ urlpatterns = [
 
     # Vulnerability Scanner (Nuclei + Nikto + ZAP + SQLMap + testssl.sh + OpenVAS)
     path("vuln-scan/", views.vuln_scan_view, name="vuln_scan"),
+    path("api/scan-status/", views.api_scan_status, name="api_scan_status"),
 
     # OpenCTI Intelligence Hub
     path("opencti/", views.opencti_view, name="opencti"),

@@ -32,6 +32,11 @@ def platform_context(request):
         if membership:
             ctx["current_membership"] = membership
             ctx["current_tenant"] = membership.tenant
+            try:
+                from subscriptions.utils import get_subscription_state
+                ctx["subscription_state"] = get_subscription_state(membership.tenant)
+            except Exception:
+                pass
     except Exception:
         # Never let navigation chrome break a page render.
         pass

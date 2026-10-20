@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Agent {{ agent.name }} — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">{{ agent.name|default:"Agent" }}</div>
+      <div class="topbar-sub">Agent #{{ agent.id }} · {{ agent.ip|default:"—" }}</div>
+    </div>
+    <div class="topbar-right"><a href="{% url 'wazuh-agents' %}" class="btn btn-secondary btn-sm">← All agents</a></div>
+  </div>
+  <div class="page">
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-label">Status</div><div class="stat-num" style="font-size:18px;">{{ agent.status|default:"unknown" }}</div></div>
+      <div class="stat-card"><div class="stat-label">OS</div><div class="stat-num" style="font-size:16px;">{{ agent.os.platform|default:"—" }}</div></div>
+      <div class="stat-card"><div class="stat-label">Version</div><div class="stat-num" style="font-size:16px;">{{ agent.version|default:"—" }}</div></div>
+      <div class="stat-card"><div class="stat-label">Last seen</div><div class="stat-num" style="font-size:14px;">{{ agent.lastKeepAlive|default:"—" }}</div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">Recent alerts</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Rule</th><th>Level</th><th>Description</th></tr></thead>
+          <tbody>
+            {% for al in alerts %}
+            <tr>
+              <td style="font-size:12px;color:var(--muted);">{{ al.timestamp|default:"—" }}</td>
+              <td style="font-family:monospace;">{{ al.rule.id|default:"—" }}</td>
+              <td>{{ al.rule.level|default:"—" }}</td>
+              <td style="font-size:12px;">{{ al.rule.description|default:"—" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4"><div class="empty">No recent alerts for this agent.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}
