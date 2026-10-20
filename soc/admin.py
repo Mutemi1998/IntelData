@@ -126,3 +126,23 @@ class VulnScanAdmin(admin.ModelAdmin):
     search_fields = ("target", "error_msg")
     ordering = ("-scanned_at",)
     readonly_fields = ("scanned_at", "created_at", "report")
+
+
+from .models import ScanSchedule, SIEMAlert
+
+
+@admin.register(ScanSchedule)
+class ScanScheduleAdmin(admin.ModelAdmin):
+    list_display = ("target", "tenant", "tool", "frequency", "profile", "active", "last_run", "next_run")
+    list_filter = ("frequency", "profile", "active", "tool")
+    search_fields = ("target",)
+    ordering = ("target",)
+
+
+@admin.register(SIEMAlert)
+class SIEMAlertAdmin(admin.ModelAdmin):
+    list_display = ("rule_desc", "tenant", "severity", "level", "agent_name", "acknowledged", "timestamp")
+    list_filter = ("severity", "source", "acknowledged")
+    search_fields = ("rule_desc", "rule_id", "agent_name", "full_log")
+    ordering = ("-timestamp", "-created_at")
+    readonly_fields = ("created_at",)
