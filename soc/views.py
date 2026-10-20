@@ -639,8 +639,13 @@ def patch_management_view(request):
             agents = get_agents(tenant)
             for agent in agents:
                 agent_id = agent.get("id")
-                vuln_data = client.get(f"/vulnerability/{agent_id}", params={"limit": 1, "offset": 0})
-                total_vulns = vuln_data.get("data", {}).get("total_affected_items", 0)
+                # Vulnerability detector needs the Wazuh indexer; tolerate its
+                # absence so the host still shows with its compliance state.
+                try:
+                    vuln_data = client.get(f"/vulnerability/{agent_id}", params={"limit": 1, "offset": 0})
+                    total_vulns = vuln_data.get("data", {}).get("total_affected_items", 0)
+                except Exception:
+                    total_vulns = 0
                 PatchStatus.objects.update_or_create(
                     tenant=tenant,
                     agent_id=agent_id,
