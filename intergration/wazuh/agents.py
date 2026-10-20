@@ -5,6 +5,8 @@ from .groups import get_or_create_tenant_group
 def get_agents(tenant):
     group  = get_or_create_tenant_group(tenant)
     client = get_platform_wazuh_client()
+    if client is None:
+        return []
 
     try:
         data = client.get(f"/groups/{group}/agents")
@@ -39,7 +41,9 @@ def get_agent_detail(tenant, agent_id):
         raise PermissionError(f"Agent {agent_id} does not belong to this tenant.")
 
     client = get_platform_wazuh_client()
-    data   = client.get(f"/agents", params={"agents_list": agent_id})
+    if client is None:
+        return {}
+    data = client.get("/agents", params={"agents_list": agent_id})
     return data.get("data", {}).get("affected_items", [{}])[0]
 
 

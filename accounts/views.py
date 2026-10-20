@@ -51,22 +51,14 @@ def register_view(request):
                 organization_name
             )
 
-            # Create tenant
+            # Create the tenant as a logical row in the public schema.
+            # Row-level tenancy means no per-tenant Postgres schema or
+            # subdomain is created — the whole platform runs on one host.
             tenant = Tenant(
                 schema_name=schema_name,
                 name=organization_name,
             )
-
             tenant.save()
-
-            # Create domain
-            domain_name = f"{schema_name}.localhost"
-
-            Domain.objects.create(
-                domain=domain_name,
-                tenant=tenant,
-                is_primary=True
-            )
 
             # Make registering user tenant admin
             TenantUser.objects.create(

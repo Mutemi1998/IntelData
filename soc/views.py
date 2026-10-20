@@ -49,7 +49,7 @@ def dashboard(request):
     if m:
         tenant = m.tenant
         # Live counts
-        ctx["open_incidents"]    = Incident.objects.filter(status__in=["open", "investigating"]).count()
+        ctx["open_incidents"]    = Incident.objects.filter(tenant=tenant, status__in=["open", "investigating"]).count()
         ctx["monitor_down"]      = MonitorCheck.objects.filter(tenant=tenant, status="down").count()
         ctx["monitor_total"]     = MonitorCheck.objects.filter(tenant=tenant).count()
         ctx["backup_failed"]     = BackupJob.objects.filter(tenant=tenant, status="failed").count()
@@ -116,7 +116,7 @@ def api_alerts_json(request):
 def incidents_list(request):
     m = _tenant_or_403(request)
 
-    qs = Incident.objects.all()
+    qs = Incident.objects.filter(tenant=m.tenant)
     status_filter = request.GET.get("status", "")
     if status_filter:
         qs = qs.filter(status=status_filter)
@@ -132,7 +132,7 @@ def incidents_list(request):
 @login_required
 def incident_detail(request, pk):
     m = _tenant_or_403(request)
-    incident = get_object_or_404(Incident, pk=pk)
+    incident = get_object_or_404(Incident, pk=pk, tenant=m.tenant)
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -175,6 +175,7 @@ def incident_create(request):
 
     if request.method == "POST":
         inc = Incident.objects.create(
+            tenant      = m.tenant,
             title       = request.POST.get("title", "").strip(),
             description = request.POST.get("description", "").strip(),
             severity    = request.POST.get("severity", "medium"),
@@ -953,7 +954,7 @@ def reports_view(request):
     from django.db.models import Count
 
     thirty_days_ago = timezone.now() - timedelta(days=30)
-    incidents_qs = Incident.objects.all()
+    incidents_qs = Incident.objects.filter(tenant=tenant)
 
     # Severity breakdown
     by_sev = {row["severity"]: row["cnt"] for row in
@@ -989,7 +990,7 @@ def export_incidents_csv(request):
     writer.writerow(["ID", "Title", "Severity", "Status", "Category", "Source IP",
                      "Affected Host", "MITRE Tactic", "MITRE Technique",
                      "Assigned To", "Detected At", "Resolved At", "Created At"])
-    for inc in Incident.objects.all():
+    for inc in Incident.objects.filter(tenant=m.tenant):
         writer.writerow([
             inc.pk, inc.title, inc.severity, inc.status, inc.category,
             inc.source_ip or "", inc.affected_host, inc.mitre_tactic, inc.mitre_technique,
@@ -1664,7 +1665,7 @@ def settings_view(request):
 
     # Recent audit log
     try:
-        recent_audit = AuditLog.objects.filter(tenant=tenant).order_by("-timestamp")[:8]
+        recent_audit = AuditLog.objects.filter(tenant=tenant).order_by("-created_at")[:8]
     except Exception:
         recent_audit = []
 

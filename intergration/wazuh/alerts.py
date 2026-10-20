@@ -14,6 +14,8 @@ def get_alerts(tenant, limit=20, offset=0):
         return []
 
     client = get_platform_wazuh_client()
+    if client is None:
+        return []
 
     try:
         data = client.get(

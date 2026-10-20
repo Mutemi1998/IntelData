@@ -33,6 +33,11 @@ class Incident(models.Model):
         ("other", "Other"),
     ]
 
+    # Row-level tenancy: every incident belongs to exactly one tenant.
+    tenant      = models.ForeignKey(
+        "customers.Tenant", null=True, blank=True,
+        on_delete=models.CASCADE, related_name="incidents",
+    )
     title       = models.CharField(max_length=300)
     description = models.TextField(blank=True)
     severity    = models.CharField(max_length=20, choices=SEVERITY_CHOICES, default="medium")
@@ -240,7 +245,7 @@ class TenantRiskScore(models.Model):
         WEIGHTS = {"critical": 20, "high": 10, "medium": 5, "low": 2, "info": 0}
 
         from soc.models import Incident, MonitorCheck, PatchStatus, BrandDomain
-        active_incidents = Incident.objects.filter(status__in=["open", "investigating"])
+        active_incidents = Incident.objects.filter(tenant=tenant, status__in=["open", "investigating"])
         inc_pts = sum(WEIGHTS.get(i.severity, 0) for i in active_incidents)
         inc_pts = min(inc_pts, 40)  # cap at 40 pts
 
@@ -457,3 +462,85 @@ class VulnScan(models.Model):
 
     def __str__(self):
         return f"[{self.tool}] {self.target} — {self.status}"
+
+
+class ScanSchedule(models.Model):
+    """Recurring vulnerability-scan schedule for a tenant target."""
+    FREQ_CHOICES = [
+        ("hourly",  "Hourly"),
+        ("daily",   "Daily"),
+        ("weekly",  "Weekly"),
+        ("monthly", "Monthly"),
+    ]
+    PROFILE_CHOICES = [
+        ("quick",    "Quick"),
+        ("standard", "Standard"),
+        ("deep",     "Deep"),
+    ]
+
+    tenant     = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="scan_schedules")
+    target     = models.CharField(max_length=500)
+    tool       = models.CharField(max_length=20, default="nuclei")
+    frequency  = models.CharField(max_length=20, choices=FREQ_CHOICES, default="weekly")
+    profile    = models.CharField(max_length=20, choices=PROFILE_CHOICES, default="standard")
+    active     = models.BooleanField(default=True)
+    last_run   = models.DateTimeField(null=True, blank=True)
+    next_run   = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["target"]
+
+    def __str__(self):
+        return f"{self.target} — {self.frequency} ({self.profile})"
+
+
+class SIEMAlert(models.Model):
+    """
+    Cached SIEM alert (e.g. pulled from Wazuh) for a tenant. Lets the platform
+    present alert history even when the live SIEM is unreachable, and gives the
+    retention/purge tooling something to operate on.
+    """
+    SEVERITY_CHOICES = Incident.SEVERITY_CHOICES
+
+    tenant      = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="siem_alerts")
+    external_id = models.CharField(max_length=128, blank=True, help_text="Source alert id (e.g. Wazuh)")
+    source      = models.CharField(max_length=50, default="wazuh")
+    rule_id     = models.CharField(max_length=50, blank=True)
+    rule_desc   = models.CharField(max_length=500, blank=True)
+    level       = models.IntegerField(default=0, help_text="Wazuh rule level 0-15")
+    severity    = models.CharField(max_length=20, choices=SEVERITY_CHOICES, default="info")
+    agent_name  = models.CharField(max_length=255, blank=True)
+    agent_id    = models.CharField(max_length=20, blank=True)
+    source_ip   = models.GenericIPAddressField(null=True, blank=True)
+    full_log    = models.TextField(blank=True)
+    data        = models.JSONField(default=dict, blank=True)
+    acknowledged = models.BooleanField(default=False)
+    timestamp   = models.DateTimeField(null=True, blank=True, help_text="When the alert fired at source")
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-timestamp", "-created_at"]
+        indexes = [
+            models.Index(fields=["tenant", "severity"]),
+            models.Index(fields=["tenant", "acknowledged"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.severity}] {self.rule_desc[:60]}"
+
+    @staticmethod
+    def level_to_severity(level):
+        try:
+            level = int(level)
+        except (TypeError, ValueError):
+            return "info"
+        if level >= 12:
+            return "critical"
+        if level >= 9:
+            return "high"
+        if level >= 6:
+            return "medium"
+        if level >= 3:
+            return "low"
+        return "info"
