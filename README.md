@@ -95,26 +95,64 @@ With TLS in front, also set `DJANGO_SECURE_SSL_REDIRECT`,
 
 ---
 
-## Vulnerability scanning
+## Scanner tools (editable)
 
-The scanner engines and how they run:
+Every scanner, recon, brand-protection and monitoring tool is a row in the
+**tool catalogue** (`soc.ScannerTool`), managed in **Settings → Scanner Tools**.
+Each tool is a Docker image + a command template and runs in a hardened
+throwaway container (`--cap-drop ALL`, read-only rootfs, memory/pid limits).
 
-| Tool | Image | Notes |
+| Category | Shown on | Built-in tools |
 |---|---|---|
-| Nuclei | `projectdiscovery/nuclei` | template-based, 9000+ checks |
-| Nikto | `alpine/nikto` | web-server misconfiguration scanner |
-| OWASP ZAP | `ghcr.io/zaproxy/zaproxy` | passive baseline scan |
-| SQLMap | `parrotsec/sqlmap` | SQL-injection (authorised targets only) |
-| testssl.sh | `drwetter/testssl.sh` | TLS/SSL audit (read-only) |
-| Trivy | `aquasec/trivy` | container image & filesystem CVEs |
-| OpenVAS/GVM | — | connect an external instance via Settings |
+| Vulnerability | Vulnerability Scanner | Nuclei, Nikto, OWASP ZAP, SQLMap, testssl.sh, Trivy, OpenVAS (API) |
+| Recon | Vulnerability Scanner | subfinder, httpx, naabu, katana, dnsx, tlsx, Nmap |
+| Brand Protection | Brand Protection | dnstwist, dnstwist (mail/MX), CT log search (crt.sh) |
+| Monitoring | Monitoring | HTTP check, Port check, TLS certificate check, DNS check |
+
+**Editing a command**, e.g. make Nmap a full TCP scan with service detection:
+
+```
+-sT -Pn -p- -sV -T4 {host}
+```
+
+Placeholders filled per run: `{target}` `{url}` `{host}` `{port}` `{severity}`
+`{level}` `{risk}` `{threads}` `{maxtime}` `{out}`. Commands are split like a
+shell but never run through one, and targets can't start with `-`, so a target
+can't inject options. "Preview command" shows the exact `docker run` line.
+
+* **Tenant admins / SOC managers** edit a copy that applies to their tenant
+  only; **Reset to default** returns to the platform version.
+* **Platform admins** can also save edits as the platform default for everyone.
+* **Adding a tool**: Settings → Scanner Tools → *+ Add tool*. Pick an image, a
+  command, a category (decides which page it appears on) and a parser
+  (`lines`, `jsonl`, `json`, `nmap`, or a tool-specific one).
+* Anyone who can run scans can tweak the command **for a single run** under
+  *Command — edit for this run* on the tool pages. Every run stores the exact
+  command and raw output (click a row in Run History).
+* Brand tools using the `dnstwist` parser add their hits to Brand Protection.
 
 > **Authorisation:** only scan systems you own or are explicitly authorised to
-> test. The UI shows this notice and SQLMap defaults to its least-intrusive
-> level/risk.
+> test.
 
-Scans run in a background thread; `/vuln-scan/` submits over AJAX and polls
-`/api/scan-status/`, so the page never reloads.
+### What each setting drives
+
+| Setting | Used by |
+|---|---|
+| Scan Defaults (profile, target, threads, timeout) | every tool run and scheduled scan (`{severity}`, `{threads}`, timeout) |
+| Tool on/off switches | which tools appear on each page and can be scheduled |
+| Scheduled Scans | `run_scheduled_scans` (any tool, any category) |
+| Alert Thresholds | auto-create an incident when a run finds severity ≥ threshold (with a de-dup window) |
+| Brand Protection scans | auto-run dnstwist when brand domains are added; PhishTank check of new look-alikes |
+| Data Retention | applied on save, and by `apply_retention` / `run_scheduled_scans` |
+| Alert Notifications | email / Slack / generic webhook / PagerDuty for new incidents ("Send test notification") |
+| Display | auto-refresh of dashboard & alerts, alerts per page, sound on critical alerts, compact sidebar |
+| Automated Reports | `send_soc_reports --period weekly|monthly`; scan digest email after each run |
+| API token | `Authorization: Token …` on `/api/alerts/`, `/api/scan-status/`, `/api/monitors/`, `/api/risk-score/` |
+| Role permissions table | rendered from the same map the views enforce (`soc/permissions.py`) |
+
+Email uses `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
+`EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`; without `EMAIL_HOST` mail is printed to
+the log instead.
 
 ---
 
@@ -125,14 +163,9 @@ Scans run in a background thread; `/vuln-scan/` submits over AJAX and polls
 | `bootstrap_platform` | Create public tenant, services, plans, admin user |
 | `configure_builtin_tools` | Mark keyless/Docker tools (Nuclei, Nikto, Trivy, Nmap, ZAP, dnstwist, CertStream, URLhaus, PhishStats, RDAP) active |
 | `pull_scanner_images [--only ...]` | Pre-pull scanner Docker images |
-| `run_scheduled_scans` | Launch due scheduled scans (cron/Celery beat) |
-
-## Scanner engines
-
-On-demand Docker engines on the vulnerability scanner page: **Nuclei, Nikto,
-OWASP ZAP, SQLMap, testssl.sh** plus the ProjectDiscovery recon family
-**subfinder, httpx, naabu, katana, dnsx, tlsx** and **Nmap**. Trivy powers the
-container-scan page. Each runs in a hardened throwaway container.
+| `run_scheduled_scans` | Run due scheduled scans, then apply retention (cron, every 15 min) |
+| `apply_retention` | Purge alerts/scans/audit entries past each tenant's retention |
+| `send_soc_reports --period weekly\|monthly` | Email the SOC summary to tenants that enabled it |
 
 ## Wazuh (optional SIEM)
 

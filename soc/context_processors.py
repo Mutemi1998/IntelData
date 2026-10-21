@@ -14,6 +14,7 @@ def platform_context(request):
         "STRIPE_ENABLED": getattr(settings, "STRIPE_ENABLED", False),
         "current_membership": None,
         "current_tenant": None,
+        "tenant_prefs": {},
     }
 
     user = getattr(request, "user", None)
@@ -32,6 +33,11 @@ def platform_context(request):
         if membership:
             ctx["current_membership"] = membership
             ctx["current_tenant"] = membership.tenant
+            try:
+                from soc import tenant_config
+                ctx["tenant_prefs"] = tenant_config.get(membership.tenant, "prefs_config")
+            except Exception:
+                pass
             try:
                 from subscriptions.utils import get_subscription_state
                 ctx["subscription_state"] = get_subscription_state(membership.tenant)

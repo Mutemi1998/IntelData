@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils import timezone
 from accounts.models import User
+from intergration.vulnerability.tool_defaults import PARSER_CHOICES, CATEGORY_CHOICES
 
 
 class Incident(models.Model):
@@ -405,6 +406,8 @@ class AuditLog(models.Model):
         ("report_export",   "Report Exported"),
         ("user_login",      "User Login"),
         ("settings_change", "Settings Changed"),
+        ("scan_run",        "Scan / Tool Run"),
+        ("tool_change",     "Scanner Tool Changed"),
     ]
 
     tenant      = models.ForeignKey("customers.Tenant", null=True, blank=True, on_delete=models.SET_NULL)
@@ -424,21 +427,6 @@ class AuditLog(models.Model):
 class VulnScan(models.Model):
     """Vulnerability scan results from Nuclei, Nikto, ZAP, SQLMap, testssl.sh, OpenVAS."""
 
-    TOOL_CHOICES = [
-        ("nuclei",   "Nuclei"),
-        ("nikto",    "Nikto"),
-        ("zap",      "OWASP ZAP"),
-        ("sqlmap",   "SQLMap"),
-        ("testssl",  "testssl.sh"),
-        ("openvas",  "OpenVAS/GVM"),
-        ("subfinder","Subfinder"),
-        ("httpx",    "httpx"),
-        ("naabu",    "Naabu"),
-        ("katana",   "Katana"),
-        ("dnsx",     "dnsx"),
-        ("tlsx",     "tlsx"),
-        ("nmap",     "Nmap"),
-    ]
     STATUS_CHOICES = [
         ("pending",  "Pending"),
         ("running",  "Running"),
@@ -447,8 +435,11 @@ class VulnScan(models.Model):
     ]
 
     tenant      = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="vuln_scans")
-    tool        = models.CharField(max_length=20, choices=TOOL_CHOICES)
+    # Key of a ScannerTool (built-in or custom) — not a fixed choice list so
+    # admins can add tools without a migration.
+    tool        = models.CharField(max_length=40)
     target      = models.CharField(max_length=500)
+    command     = models.TextField(blank=True, help_text="Exact command that was executed")
     status      = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     critical    = models.IntegerField(default=0)
     high        = models.IntegerField(default=0)
@@ -469,6 +460,9 @@ class VulnScan(models.Model):
     def __str__(self):
         return f"[{self.tool}] {self.target} — {self.status}"
 
+    def get_tool_display(self):
+        return ScannerTool.display_name(self.tool, self.tenant_id)
+
 
 class ScanSchedule(models.Model):
     """Recurring vulnerability-scan schedule for a tenant target."""
@@ -483,10 +477,16 @@ class ScanSchedule(models.Model):
         ("standard", "Standard"),
         ("deep",     "Deep"),
     ]
+    # Severity list each profile passes to tools via the {severity} placeholder.
+    PROFILE_SEVERITY = {
+        "quick":    "critical,high",
+        "standard": "critical,high,medium",
+        "deep":     "critical,high,medium,low,info",
+    }
 
     tenant     = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="scan_schedules")
     target     = models.CharField(max_length=500)
-    tool       = models.CharField(max_length=20, default="nuclei")
+    tool       = models.CharField(max_length=40, default="nuclei")
     frequency  = models.CharField(max_length=20, choices=FREQ_CHOICES, default="weekly")
     profile    = models.CharField(max_length=20, choices=PROFILE_CHOICES, default="standard")
     active     = models.BooleanField(default=True)
@@ -550,3 +550,91 @@ class SIEMAlert(models.Model):
         if level >= 3:
             return "low"
         return "info"
+
+
+class ScannerTool(models.Model):
+    """
+    An editable scanner / recon / brand / monitoring tool that runs in an
+    on-demand Docker container.
+
+    Rows with ``tenant=None`` are platform defaults (seeded from
+    ``intergration.vulnerability.tool_defaults``). A tenant can override a
+    default — or add its own tool — with a row carrying its tenant; that row
+    wins for that tenant only.
+    """
+    PARSER_CHOICES = PARSER_CHOICES
+    CATEGORY_CHOICES = CATEGORY_CHOICES
+    RUNNER_CHOICES = [("docker", "Docker container"), ("api", "External API")]
+    SEVERITY_CHOICES = Incident.SEVERITY_CHOICES
+
+    tenant      = models.ForeignKey("customers.Tenant", null=True, blank=True,
+                                    on_delete=models.CASCADE, related_name="scanner_tools")
+    key         = models.SlugField(max_length=40, help_text="Short id, e.g. nmap_full")
+    name        = models.CharField(max_length=80)
+    category    = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="vuln")
+    icon        = models.CharField(max_length=8, blank=True, default="🧰")
+    tags        = models.CharField(max_length=120, blank=True)
+    description = models.CharField(max_length=300, blank=True)
+    target_hint = models.CharField(max_length=200, blank=True)
+    runner      = models.CharField(max_length=10, choices=RUNNER_CHOICES, default="docker")
+    image       = models.CharField(max_length=255, blank=True, help_text="Docker image, e.g. instrumentisto/nmap:latest")
+    command     = models.TextField(blank=True, help_text="Arguments passed to the image. Supports {target} {url} {host} {port} ...")
+    parser      = models.CharField(max_length=20, choices=PARSER_CHOICES, default="lines")
+    severity    = models.CharField(max_length=20, choices=SEVERITY_CHOICES, default="info",
+                                   help_text="Severity given to findings by the generic parsers")
+    timeout     = models.PositiveIntegerField(default=0, help_text="Seconds; 0 = use Scan Defaults timeout")
+    mem_limit   = models.CharField(max_length=10, default="1g")
+    output_mount = models.CharField(max_length=100, blank=True,
+                                    help_text="Container path for a writable output dir (e.g. /out); blank = none")
+    read_only   = models.BooleanField(default=True, help_text="Read-only container root filesystem")
+    env         = models.JSONField(default=dict, blank=True)
+    enabled     = models.BooleanField(default=True)
+    builtin     = models.BooleanField(default=False)
+    updated_by  = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at  = models.DateTimeField(auto_now_add=True)
+    updated_at  = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "key"], name="uniq_tool_per_tenant"),
+            models.UniqueConstraint(fields=["key"], condition=models.Q(tenant__isnull=True),
+                                    name="uniq_global_tool_key"),
+        ]
+
+    def __str__(self):
+        scope = self.tenant or "platform"
+        return f"{self.name} ({self.key}) — {scope}"
+
+    @property
+    def is_override(self):
+        return self.tenant_id is not None and self.builtin
+
+    @classmethod
+    def for_tenant(cls, tenant, include_disabled=True):
+        """All tools visible to *tenant*: platform defaults merged with its own rows."""
+        merged = {t.key: t for t in cls.objects.filter(tenant__isnull=True)}
+        if tenant is not None:
+            for t in cls.objects.filter(tenant=tenant):
+                merged[t.key] = t
+        tools = sorted(merged.values(), key=lambda t: (t.category, t.name.lower()))
+        if not include_disabled:
+            tools = [t for t in tools if t.enabled]
+        return tools
+
+    @classmethod
+    def resolve(cls, key, tenant=None):
+        """The effective tool row for *key* (tenant override first), or None."""
+        if tenant is not None:
+            row = cls.objects.filter(tenant=tenant, key=key).first()
+            if row:
+                return row
+        return cls.objects.filter(tenant__isnull=True, key=key).first()
+
+    @classmethod
+    def display_name(cls, key, tenant_id=None):
+        row = None
+        if tenant_id:
+            row = cls.objects.filter(tenant_id=tenant_id, key=key).only("name").first()
+        row = row or cls.objects.filter(tenant__isnull=True, key=key).only("name").first()
+        return row.name if row else (key or "").replace("_", " ").title()

@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.conf import settings as settings_mod
 import csv
 import json
+import re
 
 from accounts.models import TenantUser
 from soc.models import (
@@ -21,6 +22,8 @@ from subscriptions.utils import require_service, within_user_limit
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _get_membership(request):
+    if getattr(request, "api_membership", None) is not None:
+        return request.api_membership
     return (
         TenantUser.objects.filter(user=request.user)
         .select_related("tenant")
@@ -35,6 +38,30 @@ def _tenant_or_403(request):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied
     return m
+
+
+def login_or_token(view):
+    """Allow a session login, or ``Authorization: Token <tenant API token>``
+    (Settings → Preferences → API Access) for read-only JSON endpoints."""
+    import functools
+    import hmac
+
+    @functools.wraps(view)
+    def wrapped(request, *args, **kwargs):
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Token ") and request.method == "GET":
+            token = auth[6:].strip()
+            from customers.models import TenantSettings
+            ts = (TenantSettings.objects.filter(prefs_config__api_token=token)
+                  .select_related("tenant").first()) if len(token) >= 32 else None
+            if ts and hmac.compare_digest(ts.prefs_config.get("api_token", ""), token):
+                request.api_membership = TenantUser(tenant=ts.tenant, role="readonly")
+                return view(request, *args, **kwargs)
+            return JsonResponse({"error": "Invalid API token."}, status=401)
+        if not request.user.is_authenticated:
+            return JsonResponse({"error": "Authentication required."}, status=401)
+        return view(request, *args, **kwargs)
+    return wrapped
 
 
 def _probe_monitor(check):
@@ -80,7 +107,7 @@ def dashboard(request):
     memberships = TenantUser.objects.filter(user=request.user).select_related("tenant")
     m = memberships.first()
 
-    ctx = {"memberships": memberships, "membership": m, "primary": m}
+    ctx = {"memberships": memberships, "membership": m, "primary": m, "auto_refresh": True}
 
     if m:
         tenant = m.tenant
@@ -120,19 +147,24 @@ def alerts_view(request):
     m = _tenant_or_403(request)
     tenant = m.tenant
 
+    from soc import tenant_config
+    prefs = tenant_config.get(tenant, "prefs_config")
     try:
         from intergration.wazuh.alerts import get_alerts
-        alerts = get_alerts(tenant, limit=50)
+        alerts = get_alerts(tenant, limit=int(prefs.get("alerts_per_page") or 25))
     except Exception:
         alerts = []
 
     return render(request, "soc/alerts.html", {
-        "alerts":     alerts,
-        "membership": m,
+        "alerts":       alerts,
+        "membership":   m,
+        "auto_refresh": True,
+        "play_sound":   prefs.get("sound_alerts") and any(
+            (a.get("severity") if isinstance(a, dict) else "") == "critical" for a in alerts),
     })
 
 
-@login_required
+@login_or_token
 def api_alerts_json(request):
     m = _tenant_or_403(request)
     try:
@@ -321,6 +353,8 @@ def brand_protection_view(request):
     }
 
     return render(request, "soc/brand_protection.html", {
+        **_runner_context(request, m, PAGE_CATEGORIES["brand_protection"]),
+        "runner_page":     "brand_protection",
         "domains":         domains,
         "stats":           stats,
         "membership":      m,
@@ -336,6 +370,27 @@ def brand_protection_view(request):
 # Brand Protection Settings
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _auto_scan_brand_domains(request, m, before, config):
+    """Settings → Scan Management → 'Auto-scan new brand domains'."""
+    from soc import tenant_config
+    from soc.models import ScannerTool
+    from soc.scan_runner import run_scan_async
+    tenant = m.tenant
+    if not tenant_config.get(tenant, "scan_config").get("bp_auto_scan"):
+        return []
+    tool = ScannerTool.resolve("dnstwist", tenant)
+    if not tool or not tool.enabled or not tenant_config.tool_enabled_for(tenant, "dnstwist"):
+        return []
+    new = ({config.get("primary_domain", "")} | set(config.get("extra_domains", []))) - before
+    started = []
+    for domain in sorted(d for d in new if d)[:10]:
+        scan = VulnScan.objects.create(tenant=tenant, tool=tool.key, target=domain,
+                                       status="running", initiated_by=request.user)
+        run_scan_async(scan.id, tool.key, domain, tenant_config.scan_options(tenant))
+        started.append(domain)
+    return started
+
+
 @login_required
 def brand_protection_settings_view(request):
     m = _tenant_or_403(request)
@@ -350,6 +405,8 @@ def brand_protection_settings_view(request):
             ts, _ = TenantSettings.objects.get_or_create(tenant=tenant)
             import json
             config = ts.brand_protection_config or {}
+            before = {config.get("primary_domain", "")} | set(config.get("extra_domains", []))
+            config = dict(config)
 
             # Brand identity
             config["brand_name"]     = request.POST.get("brand_name", "").strip()
@@ -388,9 +445,12 @@ def brand_protection_settings_view(request):
             ts.brand_protection_config = config
             ts.save()
             messages.success(request, "Brand protection settings saved.")
-        except Exception:
-            # Graceful fallback — TenantSettings may not exist yet; just show success
-            messages.success(request, "Brand protection settings saved (preview mode).")
+            started = _auto_scan_brand_domains(request, m, before, config)
+            if started:
+                messages.info(request, f"Auto-scan started for {', '.join(started)} — "
+                                       "results appear under Brand Protection → Run History.")
+        except Exception as exc:
+            messages.error(request, f"Could not save brand protection settings: {exc}")
         return redirect("brand_protection_settings")
 
     # GET — load existing config
@@ -595,6 +655,8 @@ def monitoring_view(request):
                 })
 
     return render(request, "soc/monitoring.html", {
+        **_runner_context(request, m, PAGE_CATEGORIES["monitoring"]),
+        "runner_page":       "monitoring",
         "checks":            checks,
         "up_count":          up_count,
         "down_count":        down_count,
@@ -972,7 +1034,7 @@ def threat_intel_view(request):
 # Risk Score (AJAX / page)
 # ─────────────────────────────────────────────────────────────────────────────
 
-@login_required
+@login_or_token
 def risk_score_view(request):
     m = _tenant_or_403(request)
     tenant = m.tenant
@@ -1142,85 +1204,168 @@ def export_vulnerabilities_csv(request):
 # Vulnerability Scanner (Nuclei + Nikto + ZAP + SQLMap + testssl.sh)
 # ─────────────────────────────────────────────────────────────────────────────
 
-@login_required
-@require_service("vuln_scanning", "Vulnerability scanning")
-def vuln_scan_view(request):
-    m = _tenant_or_403(request)
+# ─────────────────────────────────────────────────────────────────────────────
+# Scanner tools (shared by Vuln Scan, Brand Protection and Monitoring pages)
+# ─────────────────────────────────────────────────────────────────────────────
+
+PAGE_CATEGORIES = {
+    "vuln_scan":       ["vuln", "recon"],
+    "brand_protection": ["brand"],
+    "monitoring":      ["monitoring"],
+}
+
+
+def _category_allowed(tenant, category):
+    from soc.tools import CATEGORY_SERVICE
+    from subscriptions.utils import tenant_has_service
+    service = CATEGORY_SERVICE.get(category)
+    return service is None or tenant_has_service(tenant, service)
+
+
+def _runner_context(request, m, categories):
+    """Template context for soc/partials/tool_runner.html."""
+    from soc.models import ScannerTool
+    from soc import tenant_config, permissions
+    from soc.tools import availability, tool_payload
+
     tenant = m.tenant
+    tools = [t for t in ScannerTool.for_tenant(tenant, include_disabled=False)
+             if t.category in categories and tenant_config.tool_enabled_for(tenant, t.key)]
+    avail = availability(tools)
+    return {
+        "runner_tools": [tool_payload(t, avail) for t in tools],
+        "runner_categories": categories,
+        "runner_category_labels": dict(ScannerTool.CATEGORY_CHOICES),
+        "runner_default_target": tenant_config.default_target(tenant) if "vuln" in categories else "",
+        "runner_profile": tenant_config.get(tenant, "scan_config")["profile"],
+        "runner_can_run": permissions.can(request, m, "run_scans"),
+        "runner_can_manage": permissions.can(request, m, "manage_tools"),
+    }
 
-    from intergration.vulnerability.registry import tool_availability, use_docker
-    from intergration.vulnerability import docker_runner
 
-    if request.method == "POST":
-        tool   = request.POST.get("tool", "nuclei")
-        target = (request.POST.get("target", "").strip()
-                  or getattr(settings_mod, "SCANNER_DEFAULT_TARGET", ""))
+def _launch_tool(request, m, categories):
+    """Validate a POSTed tool run and start it in the background. Returns JSON."""
+    from soc.models import ScannerTool
+    from soc import tenant_config, permissions
+    from soc.scan_runner import run_scan_async
+    from intergration.vulnerability import tool_engine
 
-        if not target:
-            messages.error(request, "Please enter a target.")
-            return redirect("vuln_scan")
+    tenant = m.tenant
+    if not permissions.can(request, m, "run_scans"):
+        return JsonResponse({"ok": False, "message": "Your role cannot run scans.", "level": "error"}, status=403)
 
-        options = {
-            "severity": request.POST.get("severity", "critical,high,medium"),
-            "ssl": request.POST.get("ssl") == "on" or target.startswith("https"),
-            "level": request.POST.get("level", 1),
-            "risk": request.POST.get("risk", 1),
-            "port": request.POST.get("port", 443),
-        }
+    key = request.POST.get("tool", "")
+    tool = ScannerTool.resolve(key, tenant)
+    if (tool is None or not tool.enabled or tool.category not in categories
+            or not tenant_config.tool_enabled_for(tenant, key)):
+        return JsonResponse({"ok": False, "message": "That tool is not available here.", "level": "error"}, status=400)
+    if not _category_allowed(tenant, tool.category):
+        return JsonResponse({"ok": False, "message": "Your plan does not include this tool category.",
+                             "level": "error"}, status=403)
 
-        scan = VulnScan.objects.create(
-            tenant=tenant, tool=tool, target=target,
-            status="running", initiated_by=request.user,
-        )
-        AuditLog.objects.create(tenant=tenant, user=request.user, action="brand_scan",
-                                detail=f"{tool} scan of {target}",
-                                ip_address=request.META.get("REMOTE_ADDR"))
+    target = request.POST.get("target", "").strip() or tenant_config.default_target(tenant)
+    options = tenant_config.scan_options(tenant, profile=request.POST.get("profile") or None)
+    for opt in ("severity", "level", "risk", "port"):
+        if request.POST.get(opt):
+            options[opt] = request.POST[opt]
+    if request.POST.get("ssl") == "on":
+        options["ssl"] = True
 
-        # Scans run in a background thread so a multi-minute container scan
-        # never blocks the request; the UI polls for results.
-        from soc.scan_runner import run_scan_async
-        run_scan_async(scan.id, tool, target, options)
-        msg = (f"{scan.get_tool_display()} scan started against {target}. "
-               "Results will update below automatically.")
-        level = "info"
+    # Per-run command edit: only used when it differs from the saved command.
+    command = request.POST.get("command")
+    if command is not None:
+        command = command.strip()
+        if command == (tool.command or "").strip():
+            command = None
+        elif len(command) > 4000:
+            return JsonResponse({"ok": False, "message": "Command is too long.", "level": "error"}, status=400)
+    try:
+        if tool.runner == "docker":
+            tool_engine.validate_target(target)
+            tool_engine.render_args(command if command is not None else tool.command,
+                                    tool_engine.build_context(tool, target, options))
+        elif not target:
+            raise tool_engine.ToolError("Please enter a target.")
+    except (tool_engine.ToolError, ValueError) as exc:
+        return JsonResponse({"ok": False, "message": str(exc), "level": "error"}, status=400)
 
-        # AJAX submit → return JSON so the page never reloads.
-        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-            return JsonResponse({
-                "ok": True, "scan_id": scan.id, "tool": scan.get_tool_display(),
-                "target": target, "status": scan.status, "message": msg, "level": level,
-            })
-
-        getattr(messages, level)(request, msg)
-        from django.urls import reverse
-        return redirect(reverse("vuln_scan") + "#scan-history")
-
-    scans = VulnScan.objects.filter(tenant=tenant).select_related("initiated_by").order_by("-created_at")[:50]
-    tool_status = tool_availability()
-
-    install_ref = [
-        {"name": "Nuclei",     "install": "Docker: projectdiscovery/nuclei (auto)",  "notes": "9000+ templates, template-based scanner."},
-        {"name": "Nikto",      "install": "Docker: sullo/nikto (auto)",              "notes": "Web server misconfiguration scanner."},
-        {"name": "OWASP ZAP",  "install": "Docker: ghcr.io/zaproxy/zaproxy (auto)",  "notes": "Baseline passive web-app scan."},
-        {"name": "SQLMap",     "install": "Docker: parrotsec/sqlmap (auto)",         "notes": "SQL-injection detection. Authorised targets only."},
-        {"name": "testssl.sh", "install": "Docker: drwetter/testssl.sh (auto)",      "notes": "TLS/SSL configuration audit (read-only)."},
-        {"name": "Trivy",      "install": "Docker: aquasec/trivy (auto)",            "notes": "Container image & filesystem CVE scanner."},
-        {"name": "OpenVAS/GVM","install": "Connect in Settings → Integrations",      "notes": "Network vulnerability scanner (API)."},
-    ]
-
-    return render(request, "soc/vuln_scan.html", {
-        "scans":       scans,
-        "membership":  m,
-        "tools":       VulnScan.TOOL_CHOICES,
-        "tool_status": tool_status,
-        "install_ref": install_ref,
-        "any_available": any(v["available"] for v in tool_status.values()),
-        "docker_enabled": use_docker() and docker_runner.docker_available(),
-        "default_target": getattr(settings_mod, "SCANNER_DEFAULT_TARGET", ""),
+    scan = VulnScan.objects.create(tenant=tenant, tool=tool.key, target=target,
+                                   status="running", initiated_by=request.user)
+    AuditLog.objects.create(
+        tenant=tenant, user=request.user, action="scan_run",
+        detail=f"{tool.name} against {target}" + (" (custom command)" if command is not None else ""),
+        ip_address=request.META.get("REMOTE_ADDR"),
+    )
+    run_scan_async(scan.id, tool.key, target, options, command=command)
+    return JsonResponse({
+        "ok": True, "scan_id": scan.id, "tool": tool.name, "target": target, "status": scan.status,
+        "message": f"{tool.name} started against {target}. Results update below automatically.",
+        "level": "info",
     })
 
 
 @login_required
+def api_tool_run(request):
+    """POST: run a tool from any page. ``page`` decides which categories are allowed."""
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "message": "POST required."}, status=405)
+    m = _tenant_or_403(request)
+    categories = PAGE_CATEGORIES.get(request.POST.get("page", ""), [])
+    return _launch_tool(request, m, categories)
+
+
+@login_required
+def api_tool_preview(request):
+    """POST: show the exact docker command a tool would run (nothing is executed)."""
+    from soc.models import ScannerTool
+    from soc import tenant_config
+    from intergration.vulnerability import tool_engine
+
+    m = _tenant_or_403(request)
+    tool = ScannerTool.resolve(request.POST.get("tool", ""), m.tenant)
+    if tool is None:
+        return JsonResponse({"ok": False, "error": "Unknown tool."}, status=404)
+    # Unsaved edits from the Settings tool form are previewed on a copy.
+    for f in ("image", "output_mount", "mem_limit"):
+        if f in request.POST:
+            setattr(tool, f, request.POST[f].strip())
+    if "read_only" in request.POST:
+        tool.read_only = request.POST.get("read_only") in ("on", "true", "1")
+    options = tenant_config.scan_options(m.tenant, profile=request.POST.get("profile") or None)
+    for opt in ("severity", "level", "risk", "port"):
+        if request.POST.get(opt):
+            options[opt] = request.POST[opt]
+    target = request.POST.get("target", "").strip() or tenant_config.default_target(m.tenant) or "example.com"
+    try:
+        cmd = tool_engine.preview(tool, target, options, command=request.POST.get("command"))
+    except (tool_engine.ToolError, ValueError) as exc:
+        return JsonResponse({"ok": False, "error": str(exc)})
+    return JsonResponse({"ok": True, "command": cmd})
+
+
+@login_required
+@require_service("vuln_scanning", "Vulnerability scanning")
+def vuln_scan_view(request):
+    m = _tenant_or_403(request)
+    categories = PAGE_CATEGORIES["vuln_scan"]
+
+    if request.method == "POST":
+        resp = _launch_tool(request, m, categories)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return resp
+        data = json.loads(resp.content)
+        getattr(messages, "info" if data.get("ok") else "error")(request, data.get("message", ""))
+        from django.urls import reverse
+        return redirect(reverse("vuln_scan") + "#scan-history")
+
+    from intergration.vulnerability import docker_runner
+    ctx = _runner_context(request, m, categories)
+    ctx.update({"membership": m, "runner_page": "vuln_scan",
+                "docker_enabled": docker_runner.docker_available()})
+    return render(request, "soc/vuln_scan.html", ctx)
+
+
+@login_or_token
 def api_monitors(request):
     """JSON list of the tenant's monitor checks + summary, for the AJAX UI."""
     m = _tenant_or_403(request)
@@ -1242,30 +1387,45 @@ def api_monitors(request):
     })
 
 
-@login_required
+@login_or_token
 def api_scan_status(request):
-    """JSON status for the tenant's scans so the vuln-scan page can poll."""
+    """JSON status for the tenant's scans so tool pages can poll.
+
+    ``?page=monitoring`` (or brand_protection / vuln_scan) limits the list to
+    that page's tool categories.
+    """
+    from soc.models import ScannerTool
     m = _tenant_or_403(request)
     scan_id = request.GET.get("id")
     qs = VulnScan.objects.filter(tenant=m.tenant)
     if scan_id:
         qs = qs.filter(pk=scan_id)
+    tools = {t.key: t for t in ScannerTool.for_tenant(m.tenant)}
+    cats = PAGE_CATEGORIES.get(request.GET.get("page", ""))
+    if cats:
+        qs = qs.filter(tool__in=[k for k, t in tools.items() if t.category in cats])
     scans = []
     for s in qs.select_related("initiated_by").order_by("-created_at")[:50]:
-        findings = (s.report or {}).get("findings", []) if isinstance(s.report, dict) else []
+        report = s.report if isinstance(s.report, dict) else {}
+        findings = report.get("findings", [])
+        t = tools.get(s.tool)
         scans.append({
-            "id": s.id, "tool": s.tool, "tool_display": s.get_tool_display(),
+            "id": s.id, "tool": s.tool, "tool_display": t.name if t else s.tool,
+            "icon": t.icon if t else "🧰",
             "target": s.target, "status": s.status, "status_display": s.get_status_display(),
             "critical": s.critical, "high": s.high, "medium": s.medium, "low": s.low,
             "total": s.total, "error": s.error_msg[:300] if s.error_msg else "",
             "when": s.scanned_at.strftime("%d %b %Y %H:%M") if s.scanned_at else "",
-            "by": s.initiated_by.username if s.initiated_by else "—",
+            "by": s.initiated_by.username if s.initiated_by else "scheduler",
+            "command": s.command or report.get("command", ""),
+            "output": (report.get("raw_output") or report.get("raw_stderr") or report.get("raw") or "")[-4000:],
             "findings": [
                 {"severity": f.get("severity", "info"),
                  "id": f.get("template_id") or f.get("name") or "finding",
-                 "description": (f.get("description") or f.get("finding") or "")[:160]}
-                for f in findings[:5] if isinstance(f, dict)
+                 "description": (f.get("description") or f.get("finding") or "")[:200]}
+                for f in findings[:8] if isinstance(f, dict)
             ],
+            "more": max(0, len(findings) - 8),
         })
     running = sum(1 for s in scans if s["status"] in ("running", "pending"))
     return JsonResponse({"scans": scans, "running": running})
@@ -1314,78 +1474,27 @@ def opencti_view(request):
 
 @login_required
 def users_management_view(request):
+    from soc import permissions
     m = _tenant_or_403(request)
-    # Only tenant_admin, soc_manager, platform_admin can manage users
-    if m.role not in ("tenant_admin", "soc_manager") and not request.user.is_platform_admin:
-        from django.core.exceptions import PermissionDenied
-        raise PermissionDenied
+    permissions.require(request, m, "manage_users")
     tenant = m.tenant
 
     if request.method == "POST":
         action = request.POST.get("action")
+        P = request.POST
         if action == "invite":
-            username = request.POST.get("username", "").strip()
-            email    = request.POST.get("email", "").strip()
-            role     = request.POST.get("role", "readonly")
-            ok, current, limit = within_user_limit(tenant)
-            if not ok:
-                messages.error(request, f"Your plan allows {limit} users ({current} in use). Upgrade to add more.")
-                return redirect("users_management")
-            if username or email:
-                from accounts.models import User as SocUser
-                user_qs = SocUser.objects.filter(email=email) if email else SocUser.objects.filter(username=username)
-                user = user_qs.first()
-                if not user and email:
-                    # Create a new inactive user
-                    import uuid
-                    user = SocUser.objects.create_user(
-                        username=email.split("@")[0] + "_" + uuid.uuid4().hex[:4],
-                        email=email,
-                        password=None,
-                        is_active=False,
-                    )
-                if user:
-                    tu, created = TenantUser.objects.get_or_create(
-                        tenant=tenant, user=user,
-                        defaults={"role": role}
-                    )
-                    if not created:
-                        tu.role = role
-                        tu.save()
-                    messages.success(request, f"{'Added' if created else 'Updated'} {user.username} as {role}.")
-                else:
-                    messages.error(request, "User not found. Ask them to register first.")
+            level, msg = _invite_user(tenant, P.get("username", "").strip(),
+                                      P.get("email", "").strip(), P.get("role", "readonly"))
         elif action == "change_role":
-            tu_id = request.POST.get("tu_id")
-            new_role = request.POST.get("role")
-            if new_role not in dict(TenantUser.ROLE_CHOICES):
-                messages.error(request, "Invalid role.")
-                return redirect("users_management")
-            try:
-                tu = TenantUser.objects.get(pk=tu_id, tenant=tenant)
-                # Never allow the last tenant admin to be demoted (lockout guard).
-                if tu.role == "tenant_admin" and new_role != "tenant_admin":
-                    admins = TenantUser.objects.filter(tenant=tenant, role="tenant_admin").count()
-                    if admins <= 1:
-                        messages.error(request, "You cannot remove the last tenant admin. Promote another user first.")
-                        return redirect("users_management")
-                tu.role = new_role
-                tu.save()
-                messages.success(request, f"Updated {tu.user.username} to {tu.get_role_display()}.")
-            except TenantUser.DoesNotExist:
-                messages.error(request, "User not found.")
+            level, msg = _change_role(tenant, P.get("tu_id"), P.get("role"))
         elif action == "remove":
-            tu_id = request.POST.get("tu_id")
-            try:
-                tu = TenantUser.objects.get(pk=tu_id, tenant=tenant)
-                # Don't let admin remove themselves
-                if tu.user != request.user:
-                    tu.delete()
-                    messages.success(request, f"Removed {tu.user.username}.")
-                else:
-                    messages.error(request, "You cannot remove yourself.")
-            except TenantUser.DoesNotExist:
-                pass
+            level, msg = _remove_user(tenant, P.get("tu_id"), request.user)
+        else:
+            level, msg = "error", "Unknown action."
+        if level == "success":
+            AuditLog.objects.create(tenant=tenant, user=request.user, action="settings_change",
+                                    detail=msg, ip_address=request.META.get("REMOTE_ADDR"))
+        getattr(messages, level)(request, msg)
         return redirect("users_management")
 
     team = TenantUser.objects.filter(tenant=tenant).select_related("user").order_by("role", "user__username")
@@ -1485,336 +1594,515 @@ FIELD_LABELS = {
 }
 
 
+# ── Team helpers (shared by Settings → Users and the Users page) ────────────
+
+def _invite_user(tenant, username, email, role):
+    """Add or update a member. Returns (level, message)."""
+    from accounts.models import User as SocUser
+    if role not in dict(TenantUser.ROLE_CHOICES):
+        return "error", "Invalid role."
+    if not (username or email):
+        return "error", "Enter a username or email."
+    user = (SocUser.objects.filter(email__iexact=email) if email
+            else SocUser.objects.filter(username=username)).first()
+    existing = user and TenantUser.objects.filter(tenant=tenant, user=user).first()
+    if not existing:
+        ok, current, limit = within_user_limit(tenant)
+        if not ok:
+            return "error", f"Your plan allows {limit} users ({current} in use). Upgrade to add more."
+    if not user and email:
+        import uuid
+        user = SocUser.objects.create_user(
+            username=email.split("@")[0] + "_" + uuid.uuid4().hex[:4],
+            email=email, password=None, is_active=False,
+        )
+    if not user:
+        return "error", "User not found. Provide their email to create a pending account."
+    if existing:
+        return _change_role(tenant, existing.pk, role)
+    TenantUser.objects.create(tenant=tenant, user=user, role=role)
+    return "success", f"Added {user.username} as {dict(TenantUser.ROLE_CHOICES)[role]}."
+
+
+def _change_role(tenant, tu_id, new_role):
+    if new_role not in dict(TenantUser.ROLE_CHOICES):
+        return "error", "Invalid role."
+    tu = TenantUser.objects.filter(pk=tu_id, tenant=tenant).select_related("user").first()
+    if not tu:
+        return "error", "User not found."
+    # Never allow the last tenant admin to be demoted (lockout guard).
+    if tu.role == "tenant_admin" and new_role != "tenant_admin" and \
+            TenantUser.objects.filter(tenant=tenant, role="tenant_admin").count() <= 1:
+        return "error", "You cannot remove the last tenant admin. Promote another user first."
+    tu.role = new_role
+    tu.save()
+    return "success", f"Updated {tu.user.username} to {tu.get_role_display()}."
+
+
+def _remove_user(tenant, tu_id, acting_user):
+    tu = TenantUser.objects.filter(pk=tu_id, tenant=tenant).select_related("user").first()
+    if not tu:
+        return "error", "User not found."
+    if tu.user == acting_user:
+        return "error", "You cannot remove yourself."
+    if tu.role == "tenant_admin" and TenantUser.objects.filter(tenant=tenant, role="tenant_admin").count() <= 1:
+        return "error", "You cannot remove the last tenant admin."
+    name = tu.user.username
+    tu.delete()
+    return "success", f"Removed {name}."
+
+
+def _int(value, default, lo=None, hi=None):
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return default
+    if lo is not None:
+        v = max(lo, v)
+    if hi is not None:
+        v = min(hi, v)
+    return v
+
+
+_IMAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._/:@-]{0,254}$")
+_MEM_RE = re.compile(r"^\d{1,5}[kmg]?$")
+_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+
+
+def _tool_from_post(request, tool):
+    """Apply the Settings tool form to *tool*. Returns an error string or ''."""
+    from soc.models import ScannerTool
+    from intergration.vulnerability import tool_engine
+    P = request.POST
+    tool.name = P.get("name", "").strip()[:80] or tool.key
+    tool.category = P.get("category", tool.category)
+    if tool.category not in dict(ScannerTool.CATEGORY_CHOICES):
+        return "Unknown category."
+    tool.icon = P.get("icon", "").strip()[:8] or "🧰"
+    tool.tags = P.get("tags", "").strip()[:120]
+    tool.description = P.get("description", "").strip()[:300]
+    tool.target_hint = P.get("target_hint", "").strip()[:200]
+    if tool.runner == "docker":
+        tool.image = P.get("image", "").strip()
+        if not _IMAGE_RE.match(tool.image):
+            return "Docker image must look like 'repo/name:tag' (lowercase)."
+        tool.command = P.get("command", "").strip()
+        try:
+            tool_engine.render_args(tool.command, {k: "x" for k in tool_engine.PLACEHOLDERS})
+        except tool_engine.ToolError as exc:
+            return str(exc)
+        tool.parser = P.get("parser", tool.parser)
+        if tool.parser not in dict(ScannerTool.PARSER_CHOICES):
+            return "Unknown parser."
+        tool.mem_limit = P.get("mem_limit", "1g").strip().lower() or "1g"
+        if not _MEM_RE.match(tool.mem_limit):
+            return "Memory limit must look like 512m or 2g."
+        tool.output_mount = P.get("output_mount", "").strip()
+        if tool.output_mount and (not tool.output_mount.startswith("/") or ".." in tool.output_mount
+                                  or " " in tool.output_mount):
+            return "Output directory must be an absolute container path like /out."
+        tool.read_only = P.get("read_only") == "on"
+        env = {}
+        for line in P.get("env", "").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            k, sep, v = line.partition("=")
+            if not sep or not _ENV_KEY_RE.match(k.strip()):
+                return f"Bad environment line: {line!r} (use KEY=value)."
+            env[k.strip()] = v.strip()
+        tool.env = env
+    tool.severity = P.get("severity", tool.severity)
+    if tool.severity not in dict(ScannerTool.SEVERITY_CHOICES):
+        tool.severity = "info"
+    tool.timeout = _int(P.get("timeout"), 0, 0, 7200)
+    return ""
+
+
 @login_required
 def settings_view(request):
+    from soc import tenant_config, permissions
+    from soc.models import ScannerTool, ScanSchedule
+
     m = _tenant_or_403(request)
     tenant = m.tenant
-
-    # Only platform admins and tenant admins can manage settings
-    if not request.user.is_platform_admin and m.role not in ("tenant_admin", "soc_manager"):
-        from django.core.exceptions import PermissionDenied
-        raise PermissionDenied
+    permissions.require(request, m, "settings")
+    is_platform = bool(getattr(request.user, "is_platform_admin", False) or request.user.is_superuser)
 
     from intergration.models import PlatformIntegration, PlatformIntegrationCredential
 
     tab = request.GET.get("tab", "integrations")
 
-    # ── Helper to load / save tenant config dicts ──────────────────────────
-    def _load_config(key):
-        try:
-            from customers.models import TenantSettings
-            ts = TenantSettings.objects.filter(tenant=tenant).first()
-            return getattr(ts, key, None) or {}
-        except Exception:
-            return {}
+    def audit(detail, action="settings_change"):
+        AuditLog.objects.create(tenant=tenant, user=request.user, action=action, detail=detail[:500],
+                                ip_address=request.META.get("REMOTE_ADDR"))
 
-    def _save_config(key, data):
-        try:
-            from customers.models import TenantSettings
-            ts, _ = TenantSettings.objects.get_or_create(tenant=tenant)
-            setattr(ts, key, data)
-            ts.save()
-        except Exception:
-            pass
+    def back(t):
+        return redirect(f"{request.path}?tab={t}")
 
     # ── POST handlers ───────────────────────────────────────────────────────
     if request.method == "POST":
         action = request.POST.get("action", "")
+        P = request.POST
 
         # Integration save (no action field set — detected by integration_type)
         if not action:
-            itype = request.POST.get("integration_type", "").strip()
+            itype = P.get("integration_type", "").strip()
             if itype not in INTEGRATION_META:
                 messages.error(request, "Unknown integration type.")
                 return redirect("settings")
+            if not is_platform and m.role != "tenant_admin":
+                messages.error(request, "Only tenant or platform admins can change integrations.")
+                return back("integrations")
 
             meta     = INTEGRATION_META[itype]
-            base_url = request.POST.get("base_url", "").strip()
-            port_raw = request.POST.get("port", "").strip()
-            enabled  = request.POST.get("enabled") == "on"
+            base_url = P.get("base_url", "").strip()
+            port_raw = P.get("port", "").strip()
 
-            try:
-                pi = PlatformIntegration.objects.get(integration_type=itype)
-            except PlatformIntegration.DoesNotExist:
-                pi = PlatformIntegration(integration_type=itype)
-
+            pi = PlatformIntegration.objects.filter(integration_type=itype).first() \
+                or PlatformIntegration(integration_type=itype)
             pi.name    = meta["label"]
-            pi.enabled = enabled
+            pi.enabled = P.get("enabled") == "on"
             if base_url:
                 pi.base_url = base_url
             elif not pi.pk:
                 pi.base_url = "https://example.com"
             if port_raw:
-                try:
-                    pi.port = int(port_raw)
-                except ValueError:
-                    pass
+                pi.port = _int(port_raw, pi.port)
             pi.save()
 
             try:
                 cred = pi.credential
             except PlatformIntegrationCredential.DoesNotExist:
                 cred = PlatformIntegrationCredential(integration=pi)
-
             if "username" in meta["fields"]:
-                cred.username = request.POST.get("username", "").strip()
-            if "password" in meta["fields"]:
-                pw = request.POST.get("password", "").strip()
-                if pw:
-                    cred.password = pw
-            if "token" in meta["fields"]:
-                tok = request.POST.get("token", "").strip()
-                if tok:
-                    cred.token = tok
+                cred.username = P.get("username", "").strip()
+            if "password" in meta["fields"] and P.get("password", "").strip():
+                cred.password = P["password"].strip()
+            if "token" in meta["fields"] and P.get("token", "").strip():
+                cred.token = P["token"].strip()
             cred.save()
 
+            audit(f"Integration {meta['label']} saved (enabled={pi.enabled})")
             messages.success(request, f"{meta['label']} integration saved.")
-            return redirect(f"{request.path}?tab=integrations")
+            return back("integrations")
 
-        # ── User management ─────────────────────────────────────────────────
-        elif action == "invite_user":
-            username = request.POST.get("username", "").strip()
-            email    = request.POST.get("email", "").strip()
-            role     = request.POST.get("role", "readonly")
-            try:
-                from accounts.models import User as SocUser
-                user_qs = SocUser.objects.filter(email=email) if email else SocUser.objects.filter(username=username)
-                user = user_qs.first()
-                if not user and email:
-                    import uuid
-                    user = SocUser.objects.create_user(
-                        username=email.split("@")[0] + "_" + uuid.uuid4().hex[:4],
-                        email=email, password=None, is_active=False,
-                    )
-                if user:
-                    tu, created = TenantUser.objects.get_or_create(
-                        tenant=tenant, user=user, defaults={"role": role}
-                    )
-                    if not created:
-                        tu.role = role; tu.save()
-                    messages.success(request, f"{'Added' if created else 'Updated'} {user.username} as {role}.")
+        # ── Users (same rules as the Users page) ───────────────────────────
+        if action in ("invite_user", "change_role", "remove_user"):
+            permissions.require(request, m, "manage_users")
+            if action == "invite_user":
+                level, msg = _invite_user(tenant, P.get("username", "").strip(),
+                                          P.get("email", "").strip(), P.get("role", "readonly"))
+            elif action == "change_role":
+                level, msg = _change_role(tenant, P.get("tu_id"), P.get("role"))
+            else:
+                level, msg = _remove_user(tenant, P.get("tu_id"), request.user)
+            if level == "success":
+                audit(msg)
+            getattr(messages, level)(request, msg)
+            return back("users")
+
+        # ── Scanner tools ───────────────────────────────────────────────────
+        if action in ("save_tool", "delete_tool", "reset_tool", "toggle_tool"):
+            permissions.require(request, m, "manage_tools")
+            key = P.get("key", "").strip()
+            # Platform admins may edit the platform default; everyone else edits
+            # (or creates) a copy that applies to their tenant only.
+            scope_platform = is_platform and P.get("scope") == "platform"
+
+            if action == "toggle_tool":
+                disabled = set(tenant_config.get(tenant, "scan_config")["disabled_tools"])
+                on = P.get("enabled") == "on"
+                (disabled.discard if on else disabled.add)(key)
+                tenant_config.update(tenant, "scan_config", disabled_tools=sorted(disabled))
+                audit(f"Tool {key} {'enabled' if on else 'disabled'}", "tool_change")
+                messages.success(request, f"{ScannerTool.display_name(key, tenant.pk)} {'enabled' if on else 'disabled'}.")
+                return back("tools")
+
+            if action == "save_tool":
+                is_new = P.get("is_new") == "1"
+                if is_new:
+                    from django.utils.text import slugify
+                    key = slugify(key or P.get("name", "")).replace("-", "_")[:40]
+                    if not key:
+                        messages.error(request, "Give the tool a name or key.")
+                        return back("tools")
+                    exists = ScannerTool.objects.filter(
+                        key=key, tenant=None if scope_platform else tenant).exists() or \
+                        (not scope_platform and ScannerTool.objects.filter(key=key, tenant__isnull=True).exists())
+                    if exists:
+                        messages.error(request, f"A tool with key '{key}' already exists.")
+                        return back("tools")
+                    tool = ScannerTool(key=key, tenant=None if scope_platform else tenant, builtin=False)
                 else:
-                    messages.error(request, "User not found. Provide their email to create a pending account.")
-            except Exception as e:
-                messages.error(request, f"Error adding user: {e}")
-            return redirect(f"{request.path}?tab=users")
+                    current = ScannerTool.resolve(key, tenant)
+                    if current is None:
+                        messages.error(request, "Unknown tool.")
+                        return back("tools")
+                    if scope_platform:
+                        tool = ScannerTool.objects.filter(key=key, tenant__isnull=True).first() or current
+                    elif current.tenant_id == tenant.pk:
+                        tool = current
+                    else:  # first edit of a platform tool → tenant copy
+                        tool = ScannerTool.objects.get(pk=current.pk)
+                        tool.pk = None
+                        tool.tenant = tenant
+                if scope_platform:
+                    tool.enabled = P.get("platform_enabled") == "on"
+                err = _tool_from_post(request, tool)
+                if err:
+                    messages.error(request, err)
+                    return redirect(f"{request.path}?tab=tools#tool-{key}")
+                tool.updated_by = request.user
+                tool.save()
+                audit(f"Tool {tool.key} {'created' if is_new else 'updated'} "
+                      f"({'platform' if tool.tenant_id is None else 'tenant'}): {tool.image} {tool.command}"[:500],
+                      "tool_change")
+                messages.success(request, f"{tool.name} saved"
+                                 + (" for all tenants." if tool.tenant_id is None else " for this tenant."))
+                return redirect(f"{request.path}?tab=tools#tool-{tool.key}")
 
-        elif action == "change_role":
-            try:
-                tu = TenantUser.objects.get(pk=request.POST.get("tu_id"), tenant=tenant)
-                tu.role = request.POST.get("role", tu.role)
-                tu.save()
-                messages.success(request, f"Updated {tu.user.username}'s role.")
-            except TenantUser.DoesNotExist:
-                pass
-            return redirect(f"{request.path}?tab=users")
-
-        elif action == "remove_user":
-            try:
-                tu = TenantUser.objects.get(pk=request.POST.get("tu_id"), tenant=tenant)
-                if tu.user != request.user:
-                    name = tu.user.username
-                    tu.delete()
-                    messages.success(request, f"Removed {name}.")
+            if action == "reset_tool":
+                from soc.tools import reset_to_default
+                own = ScannerTool.objects.filter(key=key, tenant=tenant).first()
+                if own and not scope_platform:
+                    if own.builtin or ScannerTool.objects.filter(key=key, tenant__isnull=True).exists():
+                        own.delete()
+                        msg = "Reverted to the platform default."
+                    else:
+                        msg = "Custom tools have no default to reset to."
+                elif scope_platform:
+                    g = ScannerTool.objects.filter(key=key, tenant__isnull=True).first()
+                    msg = "Restored factory defaults." if g and reset_to_default(g) else "Not a built-in tool."
                 else:
-                    messages.error(request, "You cannot remove yourself.")
-            except TenantUser.DoesNotExist:
-                pass
-            return redirect(f"{request.path}?tab=users")
+                    msg = "Already using the default."
+                audit(f"Tool {key} reset: {msg}", "tool_change")
+                messages.success(request, msg)
+                return back("tools")
+
+            if action == "delete_tool":
+                own = ScannerTool.objects.filter(key=key, tenant=tenant, builtin=False).first()
+                if not own and scope_platform:
+                    own = ScannerTool.objects.filter(key=key, tenant__isnull=True, builtin=False).first()
+                if not own:
+                    messages.error(request, "Built-in tools can't be deleted — disable or reset them instead.")
+                    return back("tools")
+                own.delete()
+                audit(f"Tool {key} deleted", "tool_change")
+                messages.success(request, "Tool deleted.")
+                return back("tools")
 
         # ── Scan management ─────────────────────────────────────────────────
-        elif action == "save_scan_defaults":
-            cfg = _load_config("scan_config") or {}
-            cfg["profile"]  = request.POST.get("scan_profile", "standard")
-            cfg["default_target"] = request.POST.get("default_target", "")
-            cfg["threads"]  = int(request.POST.get("threads", 10))
-            cfg["timeout"]  = int(request.POST.get("timeout", 300))
-            cfg["engines"]  = [e for e, _ in [
-                ("nuclei","Nuclei"),("nikto","Nikto"),("zap","OWASP ZAP"),
-                ("sqlmap","SQLMap"),("testssl","testssl.sh"),("openvas","OpenVAS")
-            ] if request.POST.get(f"engine_{e}")]
-            _save_config("scan_config", cfg)
-            messages.success(request, "Scan defaults saved.")
-            return redirect(f"{request.path}?tab=scans")
+        if action == "save_scan_defaults":
+            profile = P.get("scan_profile", "standard")
+            tenant_config.update(
+                tenant, "scan_config",
+                profile=profile if profile in ScanSchedule.PROFILE_SEVERITY else "standard",
+                default_target=P.get("default_target", "").strip()[:500],
+                threads=_int(P.get("threads"), 10, 1, 200),
+                timeout=_int(P.get("timeout"), 600, 30, 7200),
+            )
+            audit("Scan defaults updated")
+            messages.success(request, "Scan defaults saved — used by the scanner, brand and monitoring tools and schedules.")
+            return back("scans")
 
-        elif action == "save_bp_scan":
-            cfg = _load_config("scan_config") or {}
-            cfg["bp_auto_scan"] = request.POST.get("bp_auto_scan") == "on"
-            cfg["bp_phishtank_check"] = request.POST.get("bp_phishtank_check") == "on"
-            _save_config("scan_config", cfg)
+        if action == "save_bp_scan":
+            tenant_config.update(tenant, "scan_config",
+                                 bp_auto_scan=P.get("bp_auto_scan") == "on",
+                                 bp_phishtank_check=P.get("bp_phishtank_check") == "on")
+            audit("Brand protection scan settings updated")
             messages.success(request, "Brand protection scan settings saved.")
-            return redirect(f"{request.path}?tab=scans")
+            return back("scans")
 
-        elif action == "save_alert_thresholds":
-            cfg = _load_config("scan_config") or {}
-            cfg["incident_threshold"] = request.POST.get("incident_threshold", "high")
-            cfg["dedup_window"]       = int(request.POST.get("dedup_window", 60))
-            cfg["auto_close_fp"]      = request.POST.get("auto_close_fp") == "on"
-            _save_config("scan_config", cfg)
+        if action == "save_alert_thresholds":
+            th = P.get("incident_threshold", "high")
+            tenant_config.update(tenant, "scan_config",
+                                 incident_threshold=th if th in ("critical", "high", "medium", "all", "off") else "high",
+                                 dedup_window=_int(P.get("dedup_window"), 60, 0, 10080))
+            audit("Alert thresholds updated")
             messages.success(request, "Alert thresholds saved.")
-            return redirect(f"{request.path}?tab=scans")
+            return back("scans")
 
-        elif action == "add_schedule":
-            try:
-                from soc.models import ScanSchedule
-                ScanSchedule.objects.create(
-                    tenant=tenant,
-                    target=request.POST.get("sched_target", ""),
-                    frequency=request.POST.get("sched_freq", "weekly"),
-                    profile=request.POST.get("sched_profile", "standard"),
-                )
-                messages.success(request, "Scan schedule added.")
-            except Exception:
-                messages.success(request, "Scan schedule added (preview mode).")
-            return redirect(f"{request.path}?tab=scans")
+        if action == "add_schedule":
+            target = P.get("sched_target", "").strip()
+            tool_key = P.get("sched_tool", "nuclei")
+            tool = ScannerTool.resolve(tool_key, tenant)
+            freq = P.get("sched_freq", "weekly")
+            profile = P.get("sched_profile", "standard")
+            if not target or tool is None:
+                messages.error(request, "Pick a tool and enter a target.")
+                return back("scans")
+            if tool.runner == "docker":
+                from intergration.vulnerability import tool_engine
+                try:
+                    tool_engine.validate_target(target)
+                except tool_engine.ToolError as exc:
+                    messages.error(request, str(exc))
+                    return back("scans")
+            ScanSchedule.objects.create(
+                tenant=tenant, target=target[:500], tool=tool.key,
+                frequency=freq if freq in dict(ScanSchedule.FREQ_CHOICES) else "weekly",
+                profile=profile if profile in dict(ScanSchedule.PROFILE_CHOICES) else "standard",
+                next_run=timezone.now(),
+            )
+            audit(f"Scheduled {tool.name} {freq} against {target}")
+            messages.success(request, f"{tool.name} scheduled {freq} against {target}. "
+                                      "It runs on the next scheduler pass.")
+            return back("scans")
 
-        elif action == "delete_schedule":
-            try:
-                from soc.models import ScanSchedule
-                ScanSchedule.objects.filter(pk=request.POST.get("schedule_id"), tenant=tenant).delete()
-                messages.success(request, "Schedule removed.")
-            except Exception:
-                pass
-            return redirect(f"{request.path}?tab=scans")
+        if action == "toggle_schedule":
+            sched = ScanSchedule.objects.filter(pk=P.get("schedule_id"), tenant=tenant).first()
+            if sched:
+                sched.active = not sched.active
+                sched.save(update_fields=["active"])
+                messages.success(request, f"Schedule {'resumed' if sched.active else 'paused'}.")
+            return back("scans")
 
-        # ── System actions ──────────────────────────────────────────────────
-        elif action == "save_retention":
-            cfg = _load_config("sys_config") or {}
-            cfg["alert_retention_days"] = int(request.POST.get("alert_retention_days", 90))
-            cfg["audit_retention_days"] = int(request.POST.get("audit_retention_days", 365))
-            cfg["scan_retention_days"]  = int(request.POST.get("scan_retention_days", 180))
-            _save_config("sys_config", cfg)
-            messages.success(request, "Retention settings saved.")
-            return redirect(f"{request.path}?tab=system")
+        if action == "delete_schedule":
+            ScanSchedule.objects.filter(pk=P.get("schedule_id"), tenant=tenant).delete()
+            audit("Scan schedule removed")
+            messages.success(request, "Schedule removed.")
+            return back("scans")
 
-        elif action == "purge_alerts":
-            try:
+        # ── System ──────────────────────────────────────────────────────────
+        if action == "save_retention":
+            from soc.retention import apply_retention
+            tenant_config.update(
+                tenant, "sys_config",
+                alert_retention_days=_int(P.get("alert_retention_days"), 90, 7, 3650),
+                audit_retention_days=_int(P.get("audit_retention_days"), 365, 30, 3650),
+                scan_retention_days=_int(P.get("scan_retention_days"), 180, 7, 3650),
+            )
+            removed = apply_retention(tenant)
+            audit(f"Retention updated; purged {removed}")
+            messages.success(request, "Retention saved and applied now — "
+                             f"removed {removed['alerts']} alerts, {removed['scans']} scans, "
+                             f"{removed['audit']} audit entries older than the limits.")
+            return back("system")
+
+        if action in ("purge_alerts", "purge_scans"):
+            if not is_platform and m.role != "tenant_admin":
+                messages.error(request, "Only tenant admins can purge data.")
+                return back("system")
+            if action == "purge_alerts":
                 from soc.models import SIEMAlert
                 count = SIEMAlert.objects.filter(tenant=tenant).delete()[0]
-                messages.success(request, f"Purged {count} alert records.")
-            except Exception:
-                messages.success(request, "Alert data purged.")
-            return redirect(f"{request.path}?tab=system")
-
-        elif action == "purge_scans":
-            count = VulnScan.objects.filter(tenant=tenant).delete()[0]
-            ContainerScan.objects.filter(tenant=tenant).delete()
-            messages.success(request, f"Cleared {count} scan records.")
-            return redirect(f"{request.path}?tab=system")
+                msg = f"Purged {count} alert records."
+            else:
+                count = VulnScan.objects.filter(tenant=tenant).delete()[0]
+                ContainerScan.objects.filter(tenant=tenant).delete()
+                msg = f"Cleared {count} scan records."
+            audit(msg)
+            messages.success(request, msg)
+            return back("system")
 
         # ── Preferences ─────────────────────────────────────────────────────
-        elif action == "save_notifications":
-            cfg = _load_config("prefs_config") or {}
-            cfg["alert_email"]   = request.POST.get("alert_email", "")
-            wh = request.POST.get("slack_webhook", "").strip()
-            if wh: cfg["slack_webhook"] = wh
-            pd = request.POST.get("pagerduty_key", "").strip()
-            if pd: cfg["pagerduty_key"] = pd
-            cfg["webhook_url"]   = request.POST.get("webhook_url", "")
-            cfg["notify_severities"] = [
-                s for s in ["critical","high","medium","low","info"]
-                if request.POST.get(f"notify_{s}")
-            ]
-            _save_config("prefs_config", cfg)
+        if action == "save_notifications":
+            values = {
+                "alert_email": P.get("alert_email", "").strip(),
+                "webhook_url": P.get("webhook_url", "").strip(),
+                "notify_severities": [s_ for s_ in ["critical", "high", "medium", "low", "info"]
+                                      if P.get(f"notify_{s_}")],
+            }
+            for secret in ("slack_webhook", "pagerduty_key"):
+                val = P.get(secret, "").strip()
+                if val:
+                    values[secret] = val
+                if P.get(f"clear_{secret}"):
+                    values[secret] = ""
+            tenant_config.update(tenant, "prefs_config", **values)
+            audit("Notification preferences updated")
             messages.success(request, "Notification preferences saved.")
-            return redirect(f"{request.path}?tab=prefs")
+            return back("prefs")
 
-        elif action == "save_display":
-            cfg = _load_config("prefs_config") or {}
-            cfg["dashboard_refresh"]    = int(request.POST.get("dashboard_refresh", 60))
-            cfg["alerts_per_page"]      = int(request.POST.get("alerts_per_page", 25))
-            cfg["default_time_range"]   = request.POST.get("default_time_range", "24h")
-            cfg["show_severity_badges"] = request.POST.get("show_severity_badges") == "on"
-            cfg["sound_alerts"]         = request.POST.get("sound_alerts") == "on"
-            cfg["compact_sidebar"]      = request.POST.get("compact_sidebar") == "on"
-            _save_config("prefs_config", cfg)
+        if action == "test_notification":
+            from soc import notify
+            test = Incident(tenant=tenant, pk=0, title="Test notification from IntelData SOC",
+                            description="If you can read this, notifications are working.",
+                            severity=(tenant_config.get(tenant, "prefs_config")["notify_severities"] or ["high"])[0],
+                            category="other")
+            notify.notify_incident(test, background=False)
+            messages.success(request, "Test notification sent to every configured channel.")
+            return back("prefs")
+
+        if action == "save_display":
+            tenant_config.update(
+                tenant, "prefs_config",
+                dashboard_refresh=_int(P.get("dashboard_refresh"), 60, 0, 3600),
+                alerts_per_page=_int(P.get("alerts_per_page"), 25, 10, 500),
+                sound_alerts=P.get("sound_alerts") == "on",
+                compact_sidebar=P.get("compact_sidebar") == "on",
+            )
+            audit("Display preferences updated")
             messages.success(request, "Display preferences saved.")
-            return redirect(f"{request.path}?tab=prefs")
+            return back("prefs")
 
-        elif action == "save_reports":
-            cfg = _load_config("prefs_config") or {}
-            cfg["weekly_report"]  = request.POST.get("weekly_report") == "on"
-            cfg["monthly_report"] = request.POST.get("monthly_report") == "on"
-            cfg["vuln_digest"]    = request.POST.get("vuln_digest") == "on"
-            cfg["report_emails"]  = request.POST.get("report_emails", "")
-            _save_config("prefs_config", cfg)
+        if action == "save_reports":
+            tenant_config.update(
+                tenant, "prefs_config",
+                weekly_report=P.get("weekly_report") == "on",
+                monthly_report=P.get("monthly_report") == "on",
+                vuln_digest=P.get("vuln_digest") == "on",
+                report_emails=P.get("report_emails", "").strip(),
+            )
+            audit("Report settings updated")
             messages.success(request, "Report settings saved.")
-            return redirect(f"{request.path}?tab=prefs")
+            return back("prefs")
 
-        elif action == "regenerate_api_token":
+        if action == "regenerate_api_token":
             import secrets
-            token = secrets.token_hex(24)
-            cfg = _load_config("prefs_config") or {}
-            cfg["api_token"] = token
-            _save_config("prefs_config", cfg)
+            tenant_config.update(tenant, "prefs_config", api_token=secrets.token_hex(24))
+            audit("API token regenerated")
             messages.success(request, "API token regenerated.")
-            return redirect(f"{request.path}?tab=prefs")
+            return back("prefs")
 
         messages.error(request, "Unknown action.")
         return redirect("settings")
 
     # ── GET: build context ──────────────────────────────────────────────────
+    from soc.tools import availability
+    from intergration.vulnerability.tool_engine import PLACEHOLDERS
 
-    # Integrations
     integrations_by_group = {}
     active_count = 0
+    pis = {pi.integration_type: pi for pi in PlatformIntegration.objects.all()}
     for itype, meta in INTEGRATION_META.items():
-        group = meta["group"]
-        if group not in integrations_by_group:
-            integrations_by_group[group] = []
-
-        pi = cred = None
-        try:
-            pi   = PlatformIntegration.objects.get(integration_type=itype)
-            cred = pi.credential
+        pi = pis.get(itype)
+        cred = None
+        if pi:
+            try:
+                cred = pi.credential
+            except PlatformIntegrationCredential.DoesNotExist:
+                cred = None
             if pi.enabled:
                 active_count += 1
-        except (PlatformIntegration.DoesNotExist, PlatformIntegrationCredential.DoesNotExist):
-            pass
-
-        integrations_by_group[group].append({
-            "type":    itype,
-            "meta":    meta,
-            "pi":      pi,
-            "cred":    cred,
-            "status":  pi.status if pi else "unconfigured",
+        integrations_by_group.setdefault(meta["group"], []).append({
+            "type": itype, "meta": meta, "pi": pi, "cred": cred,
+            "status": pi.status if pi else "unconfigured",
             "enabled": pi.enabled if pi else False,
         })
 
-    # Users
     team = TenantUser.objects.filter(tenant=tenant).select_related("user").order_by("role", "user__username")
+    scan_config = tenant_config.get(tenant, "scan_config")
+    tools = ScannerTool.for_tenant(tenant)
+    disabled = set(scan_config.get("disabled_tools") or [])
+    avail = availability(tools)
+    tool_rows = [{
+        "t": t,
+        "on": t.key not in disabled,
+        "env_text": "\n".join(f"{k}={v}" for k, v in (t.env or {}).items()),
+        "scope": "tenant" if t.tenant_id else "platform",
+        "overridden": bool(t.tenant_id and (t.builtin or ScannerTool.objects.filter(key=t.key, tenant__isnull=True).exists())),
+        "avail": avail.get(t.key, {}),
+    } for t in tools]
+    enabled_count = sum(1 for r in tool_rows if r["on"] and r["t"].enabled)
 
-    # Scan config
-    scan_config  = _load_config("scan_config")
-    enabled_engines = scan_config.get("engines", ["nuclei", "nikto"])
-    scan_engines = [
-        ("nuclei",  "Nuclei — template-based vulnerability scanner"),
-        ("nikto",   "Nikto — web server scanner"),
-        ("zap",     "OWASP ZAP — web application scanner"),
-        ("sqlmap",  "SQLMap — SQL injection detection"),
-        ("testssl", "testssl.sh — TLS/SSL configuration audit"),
-        ("openvas", "OpenVAS — network vulnerability scanner"),
-    ]
-
-    # Scheduled scans
+    prefs = tenant_config.get(tenant, "prefs_config")
     try:
-        from soc.models import ScanSchedule
-        scheduled_scans = ScanSchedule.objects.filter(tenant=tenant).order_by("target")
+        from subscriptions.utils import within_user_limit as _wul
+        _, seats_used, seats_limit = _wul(tenant)
     except Exception:
-        scheduled_scans = []
-
-    # System config
-    sys_config   = _load_config("sys_config")
-
-    # Prefs
-    prefs_config = _load_config("prefs_config")
-    severities   = [("critical","Critical"),("high","High"),("medium","Medium"),("low","Low"),("info","Info")]
-
-    # Recent audit log
-    try:
-        recent_audit = AuditLog.objects.filter(tenant=tenant).order_by("-created_at")[:8]
-    except Exception:
-        recent_audit = []
+        seats_used, seats_limit = team.count(), 0
 
     return render(request, "soc/settings.html", {
         "membership":             m,
@@ -1823,14 +2111,30 @@ def settings_view(request):
         "active_integrations_count": active_count,
         "team":                   team,
         "roles":                  TenantUser.ROLE_CHOICES,
+        "seats_used":             seats_used,
+        "seats_limit":            seats_limit,
+        "perm_columns":           permissions.PERMISSIONS,
+        "perm_table":             permissions.permission_table(),
+        "can_manage_users":       permissions.can(request, m, "manage_users"),
+        "can_manage_tools":       permissions.can(request, m, "manage_tools"),
+        "is_platform":            is_platform,
         "scan_config":            scan_config,
-        "scan_engines":           scan_engines,
-        "enabled_engines":        enabled_engines,
-        "scheduled_scans":        scheduled_scans,
-        "sys_config":             sys_config,
-        "prefs":                  prefs_config,
-        "severities":             severities,
-        "recent_audit":           recent_audit,
-        "api_token":              prefs_config.get("api_token", ""),
+        "profiles":               ScanSchedule.PROFILE_CHOICES,
+        "profile_severity":       ScanSchedule.PROFILE_SEVERITY,
+        "frequencies":            ScanSchedule.FREQ_CHOICES,
+        "scheduled_scans":        ScanSchedule.objects.filter(tenant=tenant).order_by("target"),
+        "tool_rows":              tool_rows,
+        "tool_names":             {t.key: t.name for t in tools},
+        "enabled_tool_count":     enabled_count,
+        "categories":             ScannerTool.CATEGORY_CHOICES,
+        "parsers":                ScannerTool.PARSER_CHOICES,
+        "tool_severities":        ScannerTool.SEVERITY_CHOICES,
+        "placeholders":           PLACEHOLDERS,
+        "default_timeout":        getattr(settings_mod, "SCANNER_TIMEOUT", 600),
+        "sys_config":             tenant_config.get(tenant, "sys_config"),
+        "prefs":                  prefs,
+        "severities":             Incident.SEVERITY_CHOICES,
+        "recent_audit":           AuditLog.objects.filter(tenant=tenant).select_related("user")[:8],
+        "api_token":              prefs.get("api_token", ""),
         "tab":                    tab,
     })

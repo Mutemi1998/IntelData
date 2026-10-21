@@ -94,4 +94,15 @@
   </div>
 </div>
 </div>
+{% if play_sound %}
+<script>
+// Settings → Preferences → Sound on critical alerts
+try {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+  o.start(); o.stop(ctx.currentTime + 0.4);
+} catch (e) {}
+</script>
+{% endif %}
 {% endblock %}

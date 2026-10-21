@@ -1,0 +1,254 @@
+{# Shared tool runner. Needs context from views._runner_context() plus runner_page. #}
+<style>
+.tr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:14px;}
+.tr-cat{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:4px 0 8px;display:flex;align-items:center;gap:8px;}
+.tr-cat::after{content:"";flex:1;height:1px;background:var(--border);}
+.tr-card{background:var(--s2);border:2px solid var(--border);border-radius:10px;padding:12px;cursor:pointer;position:relative;user-select:none;transition:border-color .15s,background .15s;}
+.tr-card:hover:not(.off){border-color:var(--accent);}
+.tr-card.sel{border-color:var(--accent);background:rgba(59,130,246,.07);}
+.tr-card.off{opacity:.5;cursor:not-allowed;}
+.tr-icon{font-size:20px;display:block;margin-bottom:4px;}
+.tr-name{font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px;}
+.tr-what{font-size:10px;color:var(--muted);line-height:1.5;margin-bottom:6px;}
+.tr-tag{font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(59,130,246,.12);color:var(--accent);margin-right:3px;}
+.tr-badge{position:absolute;top:8px;right:8px;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;}
+.tr-badge.ok{background:rgba(16,185,129,.12);color:var(--green);}
+.tr-badge.no{background:rgba(245,158,11,.12);color:var(--amber);}
+.tr-box{background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:18px;}
+.tr-step{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;}
+.tr-opts{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+.tr-opts label{font-size:11px;color:var(--muted2);display:block;margin-bottom:4px;}
+.tr-opts select,.tr-opts input{background:var(--s3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:6px;font-size:12px;}
+.tr-cmd{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:12px;margin-top:12px;}
+.tr-cmd textarea{width:100%;box-sizing:border-box;min-height:62px;font-family:monospace;font-size:12px;background:var(--s3);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px;resize:vertical;}
+.tr-cmd summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--muted2);}
+.tr-pre{font-family:monospace;font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--s3);border:1px solid var(--border);border-radius:6px;padding:8px;color:var(--muted2);max-height:260px;overflow:auto;margin:6px 0 0;}
+.tr-ph{display:inline-block;font-family:monospace;font-size:10px;padding:1px 5px;border-radius:4px;background:var(--s3);border:1px solid var(--border);color:var(--muted2);margin:2px 3px 2px 0;cursor:pointer;}
+.tr-sev{font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap;}
+.tr-sev.critical{background:rgba(239,68,68,.15);color:var(--red);}
+.tr-sev.high{background:rgba(245,158,11,.15);color:var(--amber);}
+.tr-sev.medium{background:rgba(59,130,246,.15);color:var(--accent);}
+.tr-sev.low,.tr-sev.info,.tr-sev.done{background:rgba(16,185,129,.12);color:var(--green);}
+.tr-sev.failed{background:rgba(239,68,68,.1);color:var(--red);}
+.tr-sev.running,.tr-sev.pending{background:rgba(59,130,246,.1);color:var(--accent);}
+.tr-row{cursor:pointer;}
+.tr-detail td{background:var(--s2);padding:8px 16px 12px!important;}
+</style>
+
+{{ runner_tools|json_script:"runner-tools-data" }}
+{{ runner_category_labels|json_script:"runner-cat-labels" }}
+
+<div class="tr-box" id="tool-runner">
+  {% if not runner_tools %}
+    <div class="empty">No tools are enabled for this page.
+      {% if runner_can_manage %}Add or enable one in <a href="{% url 'settings' %}?tab=tools">Settings → Scanner Tools</a>.{% endif %}
+    </div>
+  {% else %}
+  <form id="trForm" autocomplete="off">
+    {% csrf_token %}
+    <input type="hidden" name="page" value="{{ runner_page }}">
+    <input type="hidden" name="tool" id="trTool">
+
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="tr-step">Step 1 — Choose a tool</div>
+      {% if runner_can_manage %}<a href="{% url 'settings' %}?tab=tools" style="font-size:11px;">⚙ Manage tools</a>{% endif %}
+    </div>
+    <div id="trGrid"></div>
+
+    <div class="tr-step" style="margin-top:6px;">Step 2 — Target &amp; options</div>
+    <div class="tr-opts" id="trOpts">
+      <div data-uses="severity"><label>Profile</label>
+        <select name="profile">
+          <option value="quick" {% if runner_profile == "quick" %}selected{% endif %}>Quick — critical, high</option>
+          <option value="standard" {% if runner_profile == "standard" %}selected{% endif %}>Standard — + medium</option>
+          <option value="deep" {% if runner_profile == "deep" %}selected{% endif %}>Deep — everything</option>
+        </select></div>
+      <div data-uses="level"><label>SQLMap level</label>
+        <select name="level"><option value="1">1 — Basic</option><option value="2">2</option><option value="3">3 — Thorough</option><option value="4">4</option><option value="5">5</option></select></div>
+      <div data-uses="risk"><label>SQLMap risk</label>
+        <select name="risk"><option value="1">1 — Safe</option><option value="2">2</option><option value="3">3 — Aggressive</option></select></div>
+      <div data-uses="port"><label>Port</label>
+        <input type="number" name="port" placeholder="auto" min="1" max="65535" style="width:90px;"></div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:flex-start;">
+      <div style="flex:1;">
+        <input type="text" name="target" id="trTarget" value="{{ runner_default_target }}"
+          style="width:100%;box-sizing:border-box;background:var(--s2);border:1px solid var(--border2);border-radius:7px;color:var(--text);padding:9px 14px;font-size:13px;font-family:monospace;"
+          placeholder="https://example.com  or  10.0.0.5  or  example.com">
+        <div id="trHint" style="font-size:10px;color:var(--muted);margin-top:4px;"></div>
+      </div>
+      <button type="submit" class="btn btn-primary" id="trLaunch" {% if not runner_can_run %}disabled title="Your role cannot run scans"{% endif %}>▶ Run</button>
+    </div>
+
+    <details class="tr-cmd" id="trCmdBox">
+      <summary>Command — edit for this run</summary>
+      <div style="font-size:11px;color:var(--muted);margin:8px 0;">
+        Arguments passed to <code id="trImage"></code>. Changes here apply to this run only{% if runner_can_manage %};
+        to change the saved default, edit the tool in <a href="{% url 'settings' %}?tab=tools">Settings → Scanner Tools</a>{% endif %}.
+        Click a placeholder to insert it:
+      </div>
+      <div id="trPh" style="margin-bottom:6px;"></div>
+      <textarea name="command" id="trCommand" spellcheck="false" {% if not runner_can_run %}readonly{% endif %}></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button type="button" class="btn btn-outline btn-sm" id="trReset">Reset to saved</button>
+        <button type="button" class="btn btn-outline btn-sm" id="trPreview">Preview full command</button>
+      </div>
+      <pre class="tr-pre" id="trPreviewOut" style="display:none;"></pre>
+    </details>
+  </form>
+  {% endif %}
+</div>
+
+<div class="panel" id="scan-history">
+  <div class="panel-head">
+    <span class="panel-title">Run History</span>
+    <span style="font-size:11px;color:var(--muted);">Click a row for the command and raw output</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Target</th><th>Status</th><th>Crit</th><th>High</th><th>Med</th><th>Low</th><th>Total</th><th>When</th><th>By</th></tr></thead>
+      <tbody id="trHistory"><tr><td colspan="10"><div class="empty">Loading…</div></td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(function(){
+  const PAGE = "{{ runner_page }}";
+  const CAT_LABELS = JSON.parse(document.getElementById('runner-cat-labels').textContent || '{}');
+  const tools = JSON.parse(document.getElementById('runner-tools-data').textContent || '[]');
+  const PLACEHOLDERS = ['target','url','host','port','severity','level','risk','threads','maxtime','out'];
+  const STATUS_URL = "{% url 'api_scan_status' %}?page=" + encodeURIComponent(PAGE);
+  const RUN_URL = "{% url 'api_tool_run' %}";
+  const PREVIEW_URL = "{% url 'api_tool_preview' %}";
+  const esc = s => { const d=document.createElement('div'); d.textContent = s==null?'':String(s); return d.innerHTML; };
+  const form = document.getElementById('trForm');
+  const body = document.getElementById('trHistory');
+  const open = new Set();
+  let current = null, pollTimer = null;
+
+  if (form) {
+    const grid = document.getElementById('trGrid');
+    const cats = [...new Set(tools.map(t => t.category))];
+    let html = '';
+    for (const c of cats) {
+      if (cats.length > 1) html += `<div class="tr-cat">${esc(CAT_LABELS[c] || c)}</div>`;
+      html += '<div class="tr-grid">';
+      for (const t of tools.filter(x => x.category === c)) {
+        html += `<div class="tr-card ${t.available ? '' : 'off'}" data-key="${esc(t.key)}" title="${esc(t.hint)}">
+          <span class="tr-badge ${t.available ? 'ok' : 'no'}">${t.available ? '✓ Ready' : 'Setup'}</span>
+          <span class="tr-icon">${esc(t.icon)}</span>
+          <div class="tr-name">${esc(t.name)}</div>
+          <div class="tr-what">${esc(t.description)}</div>
+          <div>${t.tags.map(g => `<span class="tr-tag">${esc(g)}</span>`).join('')}</div>
+        </div>`;
+      }
+      html += '</div>';
+    }
+    grid.innerHTML = html;
+    grid.querySelectorAll('.tr-card:not(.off)').forEach(c => c.addEventListener('click', () => select(c.dataset.key)));
+
+    document.getElementById('trPh').innerHTML = PLACEHOLDERS.map(p => `<span class="tr-ph" data-p="${p}">{${p}}</span>`).join('');
+    document.querySelectorAll('.tr-ph').forEach(el => el.addEventListener('click', () => {
+      const ta = document.getElementById('trCommand');
+      const ins = '{' + el.dataset.p + '}';
+      const pos = ta.selectionStart ?? ta.value.length;
+      ta.value = ta.value.slice(0, pos) + ins + ta.value.slice(ta.selectionEnd ?? pos);
+      ta.focus();
+    }));
+
+    document.getElementById('trReset').addEventListener('click', () => { if (current) document.getElementById('trCommand').value = current.command; });
+    document.getElementById('trPreview').addEventListener('click', () => {
+      const fd = new FormData(form);
+      const out = document.getElementById('trPreviewOut');
+      fetch(PREVIEW_URL, {method:'POST', body: fd, headers:{'X-CSRFToken': fd.get('csrfmiddlewaretoken')}})
+        .then(r => r.json()).then(d => { out.style.display=''; out.textContent = d.ok ? d.command : ('⚠ ' + d.error); })
+        .catch(() => { out.style.display=''; out.textContent = 'Preview failed.'; });
+    });
+
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const btn = document.getElementById('trLaunch');
+      btn.disabled = true;
+      const fd = new FormData(form);
+      fetch(RUN_URL, {method:'POST', body: fd, headers:{'X-CSRFToken': fd.get('csrfmiddlewaretoken'), 'X-Requested-With':'XMLHttpRequest'}})
+        .then(r => r.json()).then(d => { toast(d.message || 'Started.', d.level || (d.ok ? 'info' : 'error')); if (d.ok) { open.add(d.scan_id); poll(); } })
+        .catch(() => toast('Could not start the tool.', 'error'))
+        .finally(() => { btn.disabled = {% if runner_can_run %}false{% else %}true{% endif %}; });
+    });
+
+    const first = tools.find(t => t.available) || tools[0];
+    if (first) select(first.key);
+  }
+
+  function select(key) {
+    current = tools.find(t => t.key === key);
+    if (!current) return;
+    document.getElementById('trTool').value = key;
+    document.querySelectorAll('.tr-card').forEach(c => c.classList.toggle('sel', c.dataset.key === key));
+    document.querySelectorAll('#trOpts [data-uses]').forEach(el => el.style.display = current.uses.includes(el.dataset.uses) ? '' : 'none');
+    document.getElementById('trHint').textContent = current.target_hint || '';
+    document.getElementById('trCommand').value = current.command || '';
+    document.getElementById('trImage').textContent = current.image || '(API tool)';
+    document.getElementById('trCmdBox').style.display = current.runner === 'docker' ? '' : 'none';
+    document.getElementById('trPreviewOut').style.display = 'none';
+  }
+
+  function toast(msg, level) {
+    const page = document.querySelector('.page') || document.body;
+    const d = document.createElement('div');
+    d.className = 'alert-msg ' + (level === 'error' ? 'error' : level === 'success' ? 'success' : 'info');
+    d.textContent = msg;
+    page.insertBefore(d, page.firstChild);
+    setTimeout(() => d.remove(), 6000);
+  }
+
+  function render(scans) {
+    if (!scans.length) { body.innerHTML = '<tr><td colspan="10"><div class="empty">No runs yet.</div></td></tr>'; return; }
+    let h = '';
+    for (const s of scans) {
+      h += `<tr class="tr-row" data-id="${s.id}">
+        <td>${esc(s.icon)} ${esc(s.tool_display)}</td>
+        <td style="font-family:monospace;font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(s.target)}">${esc(s.target)}</td>
+        <td><span class="tr-sev ${esc(s.status)}">${esc(s.status_display)}</span></td>
+        <td>${s.critical}</td><td>${s.high}</td><td>${s.medium}</td><td>${s.low}</td>
+        <td style="font-weight:700;">${s.total}</td>
+        <td style="font-size:11px;color:var(--muted);">${esc(s.when)}</td>
+        <td style="font-size:11px;color:var(--muted);">${esc(s.by)}</td></tr>`;
+      const running = s.status === 'running' || s.status === 'pending';
+      if (running) {
+        h += `<tr class="tr-detail"><td colspan="10" style="font-size:11px;color:var(--accent);">⏳ Running in an on-demand container… updates automatically.</td></tr>`;
+      }
+      if (open.has(s.id) || (!running && s.status === 'failed')) {
+        let d = '';
+        if (s.error) d += `<div style="color:var(--red);font-size:11px;margin-bottom:6px;"><strong>Error:</strong> ${esc(s.error)}</div>`;
+        for (const f of s.findings) {
+          d += `<div style="display:flex;gap:8px;font-size:11px;padding:5px 8px;background:var(--s1);border:1px solid var(--border);border-radius:6px;margin-bottom:4px;">
+            <span class="tr-sev ${esc(f.severity)}">${esc(f.severity)}</span>
+            <span style="font-family:monospace;color:var(--muted2);">${esc(f.id)}</span>
+            <span style="color:var(--muted);flex:1;">${esc(f.description)}</span></div>`;
+        }
+        if (s.more) d += `<div style="font-size:10px;color:var(--muted);">… and ${s.more} more.</div>`;
+        if (open.has(s.id)) {
+          if (s.command) d += `<div style="font-size:10px;font-weight:700;color:var(--muted);margin-top:8px;">COMMAND</div><pre class="tr-pre">${esc(s.command)}</pre>`;
+          if (s.output) d += `<div style="font-size:10px;font-weight:700;color:var(--muted);margin-top:8px;">RAW OUTPUT (tail)</div><pre class="tr-pre">${esc(s.output)}</pre>`;
+        }
+        if (d) h += `<tr class="tr-detail"><td colspan="10">${d}</td></tr>`;
+      }
+    }
+    body.innerHTML = h;
+    body.querySelectorAll('.tr-row').forEach(r => r.addEventListener('click', () => {
+      const id = +r.dataset.id; open.has(id) ? open.delete(id) : open.add(id); poll();
+    }));
+  }
+
+  function poll() {
+    fetch(STATUS_URL, {headers:{'X-Requested-With':'XMLHttpRequest'}}).then(r => r.json()).then(d => {
+      render(d.scans);
+      if (d.running > 0 && !pollTimer) pollTimer = setInterval(poll, 4000);
+      if (!d.running && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }).catch(() => {});
+  }
+  poll();
+})();
+</script>

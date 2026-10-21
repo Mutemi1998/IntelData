@@ -17,5 +17,15 @@
     {% block content %}{% endblock %}
     
     {% block extra_js %}{% endblock %}
+    {% if auto_refresh and tenant_prefs.dashboard_refresh %}
+    <script>
+    // Settings → Preferences → Auto-refresh. Skips a reload while the user is typing.
+    setInterval(function () {
+      const a = document.activeElement;
+      if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+      location.reload();
+    }, {{ tenant_prefs.dashboard_refresh }} * 1000);
+    </script>
+    {% endif %}
 </body>
 </html>

@@ -24,7 +24,17 @@ class Command(BaseCommand):
             self.stderr.write(self.style.ERROR("Docker is not available on this host."))
             return
         only = set(opts["only"]) if opts["only"] else None
-        for tool, image in TOOL_IMAGES.items():
+        # Every image in the editable tool catalogue (Settings → Scanner Tools),
+        # plus the legacy registry images used by the container-scan page.
+        from soc.models import ScannerTool
+        images = dict(TOOL_IMAGES)
+        for t in ScannerTool.objects.exclude(image="").filter(enabled=True):
+            images.setdefault(t.key, t.image)
+        seen = set()
+        for tool, image in images.items():
+            if image in seen:
+                continue
+            seen.add(image)
             if only and tool not in only:
                 continue
             self.stdout.write(f"Pulling {tool}: {image} …")

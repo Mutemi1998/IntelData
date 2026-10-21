@@ -1,0 +1,97 @@
+{# Settings → Scanner Tools edit/add form. Context: row (or none for a new tool). #}
+{% with t=row.t %}
+<form method="post" action="{% url 'settings' %}?tab=tools" class="tool-form">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="save_tool">
+  {% if t %}<input type="hidden" name="key" value="{{ t.key }}">{% else %}<input type="hidden" name="is_new" value="1">{% endif %}
+
+  <div class="tf-grid">
+    {% if not t %}
+    <div class="field-row"><div class="field-label">Key (short id)</div>
+      <input type="text" name="key" placeholder="nmap_full" pattern="[A-Za-z0-9_\-]+" maxlength="40"></div>
+    {% endif %}
+    <div class="field-row"><div class="field-label">Name</div>
+      <input type="text" name="name" value="{{ t.name|default:'' }}" required maxlength="80" placeholder="Nmap full TCP"></div>
+    <div class="field-row"><div class="field-label">Icon</div>
+      <input type="text" name="icon" value="{{ t.icon|default:'🧰' }}" maxlength="8" style="width:70px;"></div>
+    <div class="field-row"><div class="field-label">Category (which page it appears on)</div>
+      <select name="category">
+        {% for val, label in categories %}<option value="{{ val }}" {% if t.category == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field-row"><div class="field-label">Tags (comma-separated)</div>
+      <input type="text" name="tags" value="{{ t.tags|default:'' }}" maxlength="120" placeholder="Network, Ports"></div>
+  </div>
+  <div class="field-row"><div class="field-label">Description</div>
+    <input type="text" name="description" value="{{ t.description|default:'' }}" maxlength="300"></div>
+  <div class="field-row"><div class="field-label">Target hint (shown under the target box)</div>
+    <input type="text" name="target_hint" value="{{ t.target_hint|default:'' }}" maxlength="200"></div>
+
+  {% if not t or t.runner == "docker" %}
+  <div class="field-row"><div class="field-label">Docker image</div>
+    <input type="text" name="image" value="{{ t.image|default:'' }}" required placeholder="instrumentisto/nmap:latest" style="font-family:monospace;"></div>
+  <div class="field-row">
+    <div class="field-label">Command (arguments passed to the image)</div>
+    <textarea name="command" rows="3" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;" placeholder="-sT -Pn -p- -T4 {host}">{{ t.command|default:'' }}</textarea>
+    <div style="font-size:10px;color:var(--muted);margin-top:4px;">
+      Quotes work like a shell; nothing is run through a shell. Placeholders:
+      {% for name, help in placeholders.items %}<code title="{{ help }}">{{ "{" }}{{ name }}{{ "}" }}</code> {% endfor %}
+    </div>
+  </div>
+  <div class="tf-grid">
+    <div class="field-row"><div class="field-label">Output parser</div>
+      <select name="parser">
+        {% for val, label in parsers %}<option value="{{ val }}" {% if t.parser == val or not t and val == "lines" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field-row"><div class="field-label">Finding severity (generic parsers)</div>
+      <select name="severity">
+        {% for val, label in tool_severities %}<option value="{{ val }}" {% if t.severity == val or not t and val == "info" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field-row"><div class="field-label">Timeout (s, 0 = default)</div>
+      <input type="number" name="timeout" value="{{ t.timeout|default:0 }}" min="0" max="7200" style="width:100px;"></div>
+    <div class="field-row"><div class="field-label">Memory limit</div>
+      <input type="text" name="mem_limit" value="{{ t.mem_limit|default:'1g' }}" maxlength="10" style="width:80px;"></div>
+    <div class="field-row"><div class="field-label">Writable output dir</div>
+      <input type="text" name="output_mount" value="{{ t.output_mount|default:'' }}" placeholder="/out (optional)" style="font-family:monospace;width:140px;"></div>
+  </div>
+  <div class="tf-grid">
+    <div class="field-row"><div class="field-label">Environment (KEY=value per line)</div>
+      <textarea name="env" rows="2" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;">{{ row.env_text|default:'' }}</textarea></div>
+    <div class="toggle-row" style="border:none;">
+      <label class="toggle"><input type="checkbox" name="read_only" {% if not t or t.read_only %}checked{% endif %}><span class="toggle-slider"></span></label>
+      <div class="toggle-info"><div class="toggle-label">Read-only container filesystem</div><div class="toggle-sub">Turn off only if the tool must write outside /tmp and the output dir</div></div>
+    </div>
+  </div>
+  {% else %}
+  <div class="field-row"><div class="field-label">Finding severity</div>
+    <select name="severity">{% for val, label in tool_severities %}<option value="{{ val }}" {% if t.severity == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <div style="font-size:11px;color:var(--muted);margin-top:6px;">This tool talks to an external API — configure it in the Integrations tab. It has no container command.</div>
+  </div>
+  {% endif %}
+
+  {% if is_platform %}
+  <div class="tf-grid" style="margin-top:6px;padding:10px;border:1px dashed var(--border2);border-radius:6px;">
+    <div class="field-row" style="margin:0;"><div class="field-label">Save for</div>
+      <select name="scope">
+        <option value="tenant" {% if t and t.tenant_id %}selected{% endif %}>This tenant only</option>
+        <option value="platform" {% if not t or not t.tenant_id %}selected{% endif %}>All tenants (platform default)</option>
+      </select></div>
+    <div class="toggle-row" style="border:none;padding:0;">
+      <label class="toggle"><input type="checkbox" name="platform_enabled" {% if not t or t.enabled %}checked{% endif %}><span class="toggle-slider"></span></label>
+      <div class="toggle-info"><div class="toggle-label">Available on the platform</div><div class="toggle-sub">Off hides it for every tenant (platform scope only)</div></div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if not t or t.runner == "docker" %}
+  <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+    <input type="text" class="tf-sample" placeholder="Sample target for preview" value="{{ scan_config.default_target|default:'example.com' }}" style="font-family:monospace;font-size:12px;max-width:260px;">
+    <button type="button" class="btn btn-outline btn-sm" onclick="previewTool(this, '{{ t.key|default:'' }}')" {% if not t %}disabled title="Save the tool first, then preview"{% endif %}>Preview command</button>
+  </div>
+  <pre class="tf-preview" style="display:none;"></pre>
+  {% endif %}
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary btn-sm">{% if t %}Save changes{% else %}Add tool{% endif %}</button>
+  </div>
+</form>
+{% endwith %}

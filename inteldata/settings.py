@@ -175,6 +175,20 @@ SCANNER_TIMEOUT = int(os.getenv("SCANNER_TIMEOUT", "600"))
 SCANNER_MAX_CONCURRENT = int(os.getenv("SCANNER_MAX_CONCURRENT", "3"))
 
 
+# ── Email (alert notifications & scan digests) ───────────────────────────────
+# Without EMAIL_HOST, mail is written to the console log instead of being sent.
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
+    else "django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "IntelData SOC <soc@localhost>")
+
+
 # ── Payments (Stripe) ─────────────────────────────────────────────────────────
 STRIPE_PUBLIC_KEY = os.getenv("STRIPE_PUBLIC_KEY", "")
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
