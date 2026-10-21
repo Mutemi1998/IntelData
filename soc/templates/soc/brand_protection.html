@@ -20,7 +20,7 @@
         <input type="text" name="check_domain" value="{{ check_domain|default:'' }}" placeholder="Quick-check a domain…" style="width:220px;">
         <button type="submit" class="btn btn-outline btn-sm">Check</button>
       </form>
-      <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">⚙ Configure Tools</a>
+      <a href="{% url 'settings' %}?tab=integrations#group-brand-protection" class="btn btn-outline btn-sm">⚙ Configure Tools</a>
     </div>
   </div>
 
@@ -50,7 +50,7 @@
               {% endif %}
             {% else %}
               <span class="badge badge-muted">Not configured</span>
-              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}" style="color:var(--accent);">Set up PhishTank →</a></div>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}?tab=integrations#icard-phishtank" style="color:var(--accent);">Set up PhishTank →</a></div>
             {% endif %}
           </div>
           <!-- WHOIS -->
@@ -62,7 +62,7 @@
               <div style="font-size:11px;color:var(--muted);">Country: {{ whois_result.country|default:"—" }}</div>
             {% else %}
               <span class="badge badge-muted">Not configured</span>
-              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}" style="color:var(--accent);">Set up WHOIS API →</a></div>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}?tab=integrations#icard-whoisxmlapi" style="color:var(--accent);">Set up WHOIS API →</a></div>
             {% endif %}
           </div>
           <!-- CT Logs -->
@@ -75,7 +75,7 @@
               {% endfor %}
             {% else %}
               <span class="badge badge-muted">Not configured</span>
-              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}" style="color:var(--accent);">Set up CertStream →</a></div>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;"><a href="{% url 'settings' %}?tab=integrations#icard-certstream" style="color:var(--accent);">Set up CertStream →</a></div>
             {% endif %}
           </div>
         </div>
@@ -138,43 +138,30 @@
       <!-- Tool status -->
       <div class="panel">
         <div class="panel-head">
-          <span class="panel-title">Tool Status</span>
-          <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">Configure</a>
+          <span class="panel-title">Brand Protection Integrations</span>
+          <a href="{% url 'settings' %}?tab=integrations#group-brand-protection" class="btn btn-outline btn-sm">Configure all</a>
         </div>
         <div class="panel-body">
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div class="dot dot-amber"></div>
-                <span style="font-size:13px;color:var(--text);">dnstwist</span>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            {% for it in bp_integrations %}
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <div class="dot {% if it.state == 'active' %}dot-green{% elif it.state == 'builtin' %}dot-amber{% else %}dot-muted{% endif %}"></div>
+                <div style="min-width:0;">
+                  <div style="font-size:13px;color:var(--text);">{{ it.label }}</div>
+                  <div style="font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ it.desc }}</div>
+                </div>
               </div>
-              <span class="badge badge-amber">Server-side — check install</span>
+              <a href="{% url 'settings' %}?tab=integrations#icard-{{ it.type }}" style="text-decoration:none;white-space:nowrap;"
+                 class="badge {% if it.state == 'active' %}badge-green{% elif it.state == 'builtin' %}badge-amber{% else %}badge-muted{% endif %}">
+                {% if it.state == 'active' %}Active · edit{% elif it.state == 'builtin' %}Built-in · enable{% elif it.state == 'disabled' %}Disabled · edit{% elif it.needs_key %}Set API key →{% else %}Configure →{% endif %}
+              </a>
             </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div class="dot dot-muted"></div>
-                <span style="font-size:13px;color:var(--text);">PhishTank</span>
-              </div>
-              <a href="{% url 'settings' %}#icard-phishtank" class="badge badge-muted" style="text-decoration:none;">Set API key →</a>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div class="dot dot-muted"></div>
-                <span style="font-size:13px;color:var(--text);">WHOIS XML API</span>
-              </div>
-              <a href="{% url 'settings' %}#icard-whoisxmlapi" class="badge badge-muted" style="text-decoration:none;">Set API key →</a>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--border);">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div class="dot dot-muted"></div>
-                <span style="font-size:13px;color:var(--text);">CertStream</span>
-              </div>
-              <a href="{% url 'settings' %}#icard-certstream" class="badge badge-muted" style="text-decoration:none;">Configure →</a>
-            </div>
+            {% endfor %}
           </div>
-          <div style="margin-top:14px;padding:10px 12px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.15);border-radius:6px;font-size:11px;color:var(--muted2);">
-            <strong style="color:var(--accent);">Install dnstwist</strong> on your server:<br>
-            <code style="font-size:10px;">pip install dnstwist</code> or <code style="font-size:10px;">apt install dnstwist</code>
+          <div style="margin-top:12px;font-size:11px;color:var(--muted2);">
+            Scanner tools below run on demand in Docker — edit their commands in
+            <a href="{% url 'settings' %}?tab=tools" style="color:var(--accent);">Settings → Scanner Tools</a>.
           </div>
         </div>
       </div>

@@ -37,7 +37,7 @@
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.5" style="margin-bottom:14px;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;">No monitoring tools connected</div>
         <div style="font-size:13px;color:var(--muted);margin-bottom:18px;">Connect Wazuh, Netdata, Zabbix or Prometheus in Settings, or add manual checks below.</div>
-        <a href="{% url 'settings' %}" class="btn btn-primary">Configure Integrations</a>
+        <a href="{% url 'settings' %}?tab=integrations#group-monitoring" class="btn btn-primary">Configure Integrations</a>
       </div>
     </div>
     {% else %}
@@ -202,7 +202,7 @@
           <div class="panel-body">
             <div style="font-size:13px;color:var(--muted);text-align:center;padding:16px 0;">
               No external monitoring tools connected.<br>
-              <a href="{% url 'settings' %}" style="color:var(--accent);">Configure integrations →</a>
+              <a href="{% url 'settings' %}?tab=integrations#group-monitoring" style="color:var(--accent);">Configure integrations →</a>
             </div>
           </div>
         </div>

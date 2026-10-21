@@ -126,7 +126,7 @@
       <p class="topbar-breadcrumb">{{ membership.tenant.name }} &middot; Last scan 14 minutes ago</p>
     </div>
     <div style="display:flex;gap:10px">
-      <a href="{% url 'settings' %}#sec-brand" class="btn btn-ghost">
+      <a href="{% url 'customer_settings' %}#sec-brand" class="btn btn-ghost">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/>
@@ -340,7 +340,7 @@
           </div>
           <div class="card-desc">Full breakdown by category.</div>
         </div>
-        <a href="{% url 'settings' %}#sec-brand" style="font-size:11px;color:var(--accent)">Configure</a>
+        <a href="{% url 'customer_settings' %}#sec-brand" style="font-size:11px;color:var(--accent)">Configure</a>
       </div>
       <div class="card-body">
 

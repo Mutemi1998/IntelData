@@ -150,7 +150,7 @@
       </div>
 
       {% for group, items in integrations_by_group.items %}
-      <div class="group-block">
+      <div class="group-block" id="group-{{ group|slugify }}">
         <div class="group-label">{{ group }}</div>
         <div class="cards">
           {% for integ in items %}
@@ -970,7 +970,7 @@ function copyToken() {
 (function() {
   if (location.hash) {
     const card = document.querySelector(location.hash);
-    if (card && card.classList.contains('icard')) {
+    if (card && (card.classList.contains('icard') || card.classList.contains('group-block'))) {
       const panel = card.closest('.s-panel');
       if (panel && !panel.classList.contains('active')) {
         const id = panel.id.replace('panel-', '');

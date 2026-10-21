@@ -354,6 +354,7 @@ def brand_protection_view(request):
 
     return render(request, "soc/brand_protection.html", {
         **_runner_context(request, m, PAGE_CATEGORIES["brand_protection"]),
+        "bp_integrations": _integration_status("Brand Protection"),
         "runner_page":     "brand_protection",
         "domains":         domains,
         "stats":           stats,
@@ -1584,6 +1585,27 @@ INTEGRATION_META = {
     "spur":         {"label": "Spur",             "icon": "wifi",    "group": "Brand Protection", "fields": ["token"], "desc": "Anonymous-infra / VPN detection"},
     "rdap":         {"label": "RDAP",             "icon": "globe",   "group": "Brand Protection", "fields": [], "desc": "Registration data lookup (built-in)"},
 }
+
+def _integration_status(group):
+    """Status rows for every integration in an INTEGRATION_META group."""
+    from intergration.models import PlatformIntegration
+    pis = {pi.integration_type: pi for pi in PlatformIntegration.objects.filter(
+        integration_type__in=[k for k, v in INTEGRATION_META.items() if v["group"] == group])}
+    rows = []
+    for itype, meta in INTEGRATION_META.items():
+        if meta["group"] != group:
+            continue
+        pi = pis.get(itype)
+        if pi and pi.enabled:
+            state = "active"
+        elif pi:
+            state = "disabled"
+        else:
+            state = "builtin" if not meta["fields"] else "unconfigured"
+        rows.append({"type": itype, "label": meta["label"], "desc": meta["desc"],
+                     "state": state, "needs_key": "token" in meta["fields"]})
+    return rows
+
 
 FIELD_LABELS = {
     "base_url":  "Base URL",
