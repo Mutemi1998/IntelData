@@ -22,14 +22,12 @@ def platform_context(request):
         return ctx
 
     try:
-        from accounts.models import TenantUser
-        membership = (
-            TenantUser.objects.filter(user=user)
-            .select_related("tenant")
-            .exclude(tenant__schema_name="public")
-            .order_by("created_at")
-            .first()
-        )
+        from accounts.membership import get_membership, is_platform_admin
+        membership = get_membership(request)
+        if is_platform_admin(user):
+            from customers.models import Tenant
+            ctx["is_platform_admin"] = True
+            ctx["pending_approvals"] = Tenant.objects.filter(approval_status="pending").count()
         if membership:
             ctx["current_membership"] = membership
             ctx["current_tenant"] = membership.tenant

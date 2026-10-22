@@ -24,12 +24,8 @@ from subscriptions.utils import require_service, within_user_limit
 def _get_membership(request):
     if getattr(request, "api_membership", None) is not None:
         return request.api_membership
-    return (
-        TenantUser.objects.filter(user=request.user)
-        .select_related("tenant")
-        .exclude(tenant__schema_name="public")
-        .first()
-    )
+    from accounts.membership import get_membership
+    return get_membership(request)
 
 
 def _tenant_or_403(request):
@@ -54,7 +50,8 @@ def login_or_token(view):
             from customers.models import TenantSettings
             ts = (TenantSettings.objects.filter(prefs_config__api_token=token)
                   .select_related("tenant").first()) if len(token) >= 32 else None
-            if ts and hmac.compare_digest(ts.prefs_config.get("api_token", ""), token):
+            if (ts and ts.tenant.is_approved
+                    and hmac.compare_digest(ts.prefs_config.get("api_token", ""), token)):
                 request.api_membership = TenantUser(tenant=ts.tenant, role="readonly")
                 return view(request, *args, **kwargs)
             return JsonResponse({"error": "Invalid API token."}, status=401)
@@ -105,7 +102,7 @@ def _probe_monitor(check):
 @login_required
 def dashboard(request):
     memberships = TenantUser.objects.filter(user=request.user).select_related("tenant")
-    m = memberships.first()
+    m = _get_membership(request)
 
     ctx = {"memberships": memberships, "membership": m, "primary": m, "auto_refresh": True}
 

@@ -6,6 +6,10 @@ from django.contrib.auth.admin import UserAdmin
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
 
+    list_display = ("username", "email", "is_active", "is_platform_admin",
+                    "is_superuser", "date_joined", "last_login")
+    list_filter = ("is_active", "is_platform_admin", "is_superuser", "is_staff")
+
     fieldsets = UserAdmin.fieldsets + (
         (
             "IntelData",

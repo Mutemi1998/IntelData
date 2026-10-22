@@ -1,6 +1,6 @@
 # ── Core ────────────────────────────────────────────────────────────────
-Django==5.1.15
-django-tenants==3.7.0
+Django==5.2.18
+django-tenants==3.10.2
 psycopg[binary]==3.2.13
 requests>=2.32,<3
 urllib3>=2.2,<3

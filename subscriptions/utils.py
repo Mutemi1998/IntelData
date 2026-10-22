@@ -83,10 +83,8 @@ def require_service(service_code, feature_name=None):
     def decorator(view):
         @functools.wraps(view)
         def wrapped(request, *args, **kwargs):
-            from accounts.models import TenantUser
-            m = (TenantUser.objects.filter(user=request.user)
-                 .select_related("tenant")
-                 .exclude(tenant__schema_name="public").first())
+            from accounts.membership import get_membership
+            m = get_membership(request)
             if m and not tenant_has_service(m.tenant, service_code):
                 messages.warning(
                     request,

@@ -10,12 +10,8 @@ from .wazuh.groups import get_enrollment_key, assign_agent_to_tenant
 
 
 def _membership(request):
-    from accounts.models import TenantUser
-    return (TenantUser.objects.filter(user=request.user)
-            .select_related("tenant")
-            .exclude(tenant__schema_name="public")
-            .order_by("created_at")
-            .first())
+    from accounts.membership import get_membership
+    return get_membership(request)
 
 
 def _tenant_from_request(request):

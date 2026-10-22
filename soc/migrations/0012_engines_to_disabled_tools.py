@@ -17,5 +17,5 @@ def forwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("soc", "0011_fix_tlsx_commands"), ("customers", "__latest__")]
+    dependencies = [("soc", "0011_fix_tlsx_commands"), ("customers", "0004_tenant_stripe_customer_id_and_more")]
     operations = [migrations.RunPython(forwards, migrations.RunPython.noop)]

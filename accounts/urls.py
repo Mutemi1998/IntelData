@@ -21,4 +21,15 @@ urlpatterns = [
         views.logout_view,
         name="logout"
     ),
+    path(
+        "pending/",
+        views.pending_approval_view,
+        name="pending_approval"
+    ),
+
+    path(
+        "platform/",
+        views.platform_accounts_view,
+        name="platform_accounts"
+    ),
 ]

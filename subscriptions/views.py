@@ -15,11 +15,22 @@ from accounts.models import TenantUser
 # ─────────────────────────────────────────────
 
 def is_tenant_admin(user, tenant):
-    return TenantUser.objects.filter(
+    from accounts.membership import is_platform_admin
+    if is_platform_admin(user):
+        return True
+    return tenant is not None and TenantUser.objects.filter(
         user=user,
         tenant=tenant,
         role="tenant_admin",
     ).exists()
+
+
+def _request_tenant(request):
+    """The organisation this request acts on (not request.tenant, which is
+    always the shared public row under row-level tenancy)."""
+    from accounts.membership import get_membership
+    m = get_membership(request)
+    return m.tenant if m else None
 
 
 # ─────────────────────────────────────────────
@@ -40,7 +51,7 @@ def plan_list(request):
 @login_required
 def current_subscription(request):
     """Show the tenant's current subscription — standalone page."""
-    tenant = request.tenant
+    tenant = _request_tenant(request)
 
     subscription = get_object_or_404(Subscription, tenant=tenant)
 
@@ -65,7 +76,7 @@ def current_subscription(request):
 
 @login_required
 def upgrade_subscription(request, plan_id):
-    tenant = request.tenant
+    tenant = _request_tenant(request)
 
     if not is_tenant_admin(request.user, tenant):
         messages.error(request, "Only tenant admins can change the subscription plan.")
@@ -112,7 +123,7 @@ def service_catalog(request):
 
 @login_required
 def add_service(request, service_id):
-    tenant = request.tenant
+    tenant = _request_tenant(request)
 
     if not is_tenant_admin(request.user, tenant):
         messages.error(request, "Only tenant admins can add services.")
@@ -137,7 +148,7 @@ def add_service(request, service_id):
 
 @login_required
 def remove_service(request, service_id):
-    tenant = request.tenant
+    tenant = _request_tenant(request)
 
     if not is_tenant_admin(request.user, tenant):
         messages.error(request, "Only tenant admins can remove services.")
@@ -234,13 +245,8 @@ from . import billing
 
 
 def _current_membership(request):
-    return (
-        TenantUser.objects.filter(user=request.user)
-        .select_related("tenant")
-        .exclude(tenant__schema_name="public")
-        .order_by("created_at")
-        .first()
-    )
+    from accounts.membership import get_membership
+    return get_membership(request)
 
 
 @login_required

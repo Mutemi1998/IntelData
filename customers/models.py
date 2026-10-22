@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django_tenants.models import TenantMixin, DomainMixin
 
@@ -12,6 +13,22 @@ class Tenant(TenantMixin):
     stripe_customer_id     = models.CharField(max_length=255, blank=True)
     stripe_subscription_id = models.CharField(max_length=255, blank=True)
 
+    # New organisations must be approved by a platform admin before their
+    # users can use the platform or start a subscription.
+    APPROVAL_CHOICES = [
+        ("pending", "Pending approval"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    ]
+    approval_status = models.CharField(
+        max_length=20, choices=APPROVAL_CHOICES, default="pending", db_index=True,
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+
     # Row-level tenancy: tenants are logical rows in the public schema, not
     # separate Postgres schemas, so no schema is created when a tenant is saved.
     auto_create_schema = False
@@ -19,6 +36,10 @@ class Tenant(TenantMixin):
 
     def __str__(self):
         return self.name
+
+    @property
+    def is_approved(self):
+        return self.approval_status == "approved"
 
 
 class Domain(DomainMixin):
