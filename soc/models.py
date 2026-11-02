@@ -340,7 +340,7 @@ class IOCWatchlist(models.Model):
 
 
 class ThreatFeedEntry(models.Model):
-    """Cached threat feed entry pulled from MISP/OTX/external feeds."""
+    """Indicator pulled from a public threat feed. Shared by all tenants (public intel)."""
     FEED_CHOICES = [
         ("misp", "MISP"),
         ("otx", "AlienVault OTX"),
@@ -349,10 +349,20 @@ class ThreatFeedEntry(models.Model):
         ("emergingthreats", "Emerging Threats"),
         ("feodo", "Feodo Tracker"),
         ("urlhaus", "URLhaus"),
+        ("threatfox", "ThreatFox"),
+        ("malwarebazaar", "MalwareBazaar"),
+        ("openphish", "OpenPhish"),
+        ("tor", "Tor exit nodes"),
+        ("spamhaus", "Spamhaus DROP"),
+        ("blocklistde", "blocklist.de"),
+        ("cisa_kev", "CISA KEV"),
     ]
     feed        = models.CharField(max_length=30, choices=FEED_CHOICES)
-    ioc_type    = models.CharField(max_length=20)
+    ioc_type    = models.CharField(max_length=20)   # ip, cidr, domain, url, hash, cve
     value       = models.CharField(max_length=512)
+    host        = models.CharField(max_length=255, blank=True, db_index=True,
+                                   help_text="Hostname of a URL/domain indicator, for matching")
+    threat      = models.CharField(max_length=120, blank=True, help_text="Malware family or category")
     context     = models.JSONField(default=dict)
     confidence  = models.IntegerField(default=0, help_text="0–100")
     severity    = models.CharField(max_length=20, default="medium")
@@ -363,9 +373,30 @@ class ThreatFeedEntry(models.Model):
     class Meta:
         unique_together = ("feed", "ioc_type", "value")
         ordering = ["-last_seen"]
+        indexes = [
+            models.Index(fields=["value"]),
+            models.Index(fields=["ioc_type", "-first_seen"]),
+            models.Index(fields=["-first_seen"]),
+        ]
 
     def __str__(self):
         return f"[{self.feed}] {self.ioc_type}:{self.value}"
+
+
+class ThreatFeedStatus(models.Model):
+    """Health of each public feed sync, shown live on the Threat Intelligence page."""
+    feed         = models.CharField(max_length=30, unique=True)
+    status       = models.CharField(max_length=20, default="never")  # never, running, ok, error, needs_key
+    last_sync    = models.DateTimeField(null=True, blank=True)
+    last_success = models.DateTimeField(null=True, blank=True)
+    total        = models.IntegerField(default=0)
+    added        = models.IntegerField(default=0)
+    removed      = models.IntegerField(default=0)
+    duration_s   = models.FloatField(default=0)
+    error        = models.CharField(max_length=300, blank=True)
+
+    def __str__(self):
+        return f"{self.feed}: {self.status}"
 
 
 class ContainerScan(models.Model):

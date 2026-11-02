@@ -63,3 +63,9 @@ class Command(BaseCommand):
         # Retention piggybacks on the scheduler's cron entry.
         from django.core.management import call_command
         call_command("apply_retention", stdout=self.stdout)
+
+        # Threat feeds piggyback too: refresh any feed older than an hour.
+        try:
+            call_command("sync_threat_feeds", stale=True, stdout=self.stdout)
+        except Exception as exc:  # never block scans/retention on a feed outage
+            self.stderr.write(f"Threat feed sync failed: {exc}")

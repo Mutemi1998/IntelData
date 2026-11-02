@@ -186,6 +186,10 @@ SUPPORT_WHATSAPP_DISPLAY = os.getenv("SUPPORT_WHATSAPP_DISPLAY", "+254 718 696 8
 
 # Public URL the agent install command calls back to, and the SHA-256 pin of
 # its TLS public key (base64). With a pin, the command refuses any other server.
+# Free abuse.ch Auth-Key (https://auth.abuse.ch/) enables the ThreatFox, URLhaus
+# and MalwareBazaar feeds on the Threat Intelligence page. Other feeds need no key.
+ABUSECH_AUTH_KEY = os.getenv("ABUSECH_AUTH_KEY", "").strip()
+
 ENROLL_PUBLIC_URL = os.getenv("ENROLL_PUBLIC_URL", "http://199.231.191.239:8080").strip()
 ENROLL_TLS_PIN = os.getenv("ENROLL_TLS_PIN", "").strip()
 # SHA-256 fingerprint (hex) of the same certificate, used by the Windows installer.

@@ -18,6 +18,10 @@ urlpatterns = [
 
     # Threat Intelligence
     path("threat-intel/", views.threat_intel_view, name="threat_intel"),
+    path("threat-intel/blocklist/<str:ioc_type>.txt", views.ti_blocklist, name="ti_blocklist"),
+    path("threat-intel/watchlist.csv", views.ti_watchlist_csv, name="ti_watchlist_csv"),
+    path("api/threat-intel/feed/", views.api_ti_feed, name="api_ti_feed"),
+    path("api/threat-intel/status/", views.api_ti_status, name="api_ti_status"),
 
     # Brand Protection
     path("brand-protection/", views.brand_protection_view, name="brand_protection"),

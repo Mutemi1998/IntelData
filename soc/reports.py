@@ -526,6 +526,47 @@ def build_executive(tenant, p, request=None):
     return summary, sections
 
 
+def build_threat_intel(tenant, p, request=None):
+    from datetime import timedelta as _td
+    from soc.models import IOCWatchlist, ThreatFeedEntry, ThreatFeedStatus
+    from intergration.threat_intel import correlate, feeds
+    matches = correlate.environment_matches(tenant)
+    if p.severity:
+        matches = [r for r in matches if r["severity"] in p.severity]
+    watch = list(IOCWatchlist.objects.filter(tenant=tenant).order_by("-hit_count", "-created_at"))
+    hits = feeds.match_many([w.value for w in watch])
+    cutoff = (timezone.now() - _td(days=30)).strftime("%Y-%m-%d")
+    kev = sorted([e for e in ThreatFeedEntry.objects.filter(feed="cisa_kev").values("value", "threat", "context")
+                  if (e["context"].get("date_added") or "") >= cutoff],
+                 key=lambda e: e["context"].get("date_added") or "", reverse=True)
+    env_cves = {r["indicator"] for r in matches if r["type"] == "cve"}
+    summary = [
+        ["Threats in your environment", len(matches)],
+        ["Malicious", sum(1 for r in matches if r["verdict"] == "malicious")],
+        ["Exploited CVEs found in your scans", len(env_cves)],
+        ["Watchlist indicators", len(watch)],
+        ["Watchlist items in threat feeds", sum(1 for w in watch if hits.get(w.value))],
+        ["Live indicators tracked", ThreatFeedEntry.objects.count()],
+        ["Feeds healthy", f"{ThreatFeedStatus.objects.filter(status='ok').count()} of {len(feeds.FEEDS)}"],
+    ]
+    return summary, [
+        _section("Threats in your environment", ["Indicator", "Type", "Verdict", "Score", "Severity", "Threat",
+                                                 "Feeds", "Where seen"],
+                 [[r["indicator"], r["type"], r["verdict"], r["score"], r["severity"], r["threat"],
+                   ", ".join(r["feeds"]), "; ".join(r["where"])] for r in matches]),
+        _section("Exploited vulnerabilities added in 30 days (CISA KEV)",
+                 ["CVE", "Product", "Vulnerability", "Added", "Fix by", "Ransomware", "In your scans"],
+                 [[k["value"], k["threat"], k["context"].get("name", ""), k["context"].get("date_added", ""),
+                   k["context"].get("due", ""), "Yes" if k["context"].get("ransomware") else "",
+                   "YES" if k["value"] in env_cves else ""] for k in kev]),
+        _section("IOC watchlist", ["Type", "Indicator", "Severity", "Active", "In feeds", "Sightings (30d)",
+                                   "Last sighting", "Description"],
+                 [[w.get_ioc_type_display(), w.value, w.severity, "Yes" if w.active else "No",
+                   ", ".join(sorted({feeds.feed_name(e.feed) for e in hits.get(w.value, [])})), w.hit_count,
+                   _dt(w.last_hit), w.description] for w in watch]),
+    ]
+
+
 # key → (title, description, builder, filters it understands, permission)
 REPORTS = {
     "executive":  ("Executive summary", "One-page security posture: risk score, incidents, alerts, findings, "
@@ -549,6 +590,8 @@ REPORTS = {
                    build_uptime, ["status"], "view"),
     "containers": ("Container security", "Image scan results by severity.", build_containers, ["period"],
                    "view"),
+    "threat_intel": ("Threat intelligence", "Known-bad indicators in your environment, newly exploited CVEs "
+                     "and your IOC watchlist.", build_threat_intel, ["severity"], "view"),
     "ioc":        ("Threat intel watchlist", "Indicators of compromise and how often they were seen.",
                    build_ioc, ["severity", "q"], "view"),
     "backups":    ("Backup status", "Backup jobs, sizes, failures and restore verification.", build_backups, [],

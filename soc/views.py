@@ -6,6 +6,7 @@ import logging
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from django.contrib import messages
+from django.urls import reverse
 from django.conf import settings as settings_mod
 import csv
 import json
@@ -883,242 +884,282 @@ def backup_management_view(request):
 # Threat Intelligence
 # ─────────────────────────────────────────────────────────────────────────────
 
+_TI_CATEGORY = {"openphish": "phishing", "cisa_kev": "vuln", "feodo": "malware", "threatfox": "malware",
+                "urlhaus": "malware", "malwarebazaar": "malware", "blocklistde": "intrusion",
+                "emergingthreats": "intrusion", "spamhaus": "intrusion"}
+
+
+def _ti_premium_status():
+    from intergration.models import PlatformIntegrationCredential
+    names = [("VirusTotal", "virustotal"), ("AbuseIPDB", "abuseipdb"), ("GreyNoise", "greynoise"),
+             ("Shodan", "shodan"), ("AlienVault OTX", "otx"), ("URLScan.io", "urlscan"), ("MISP", "misp"),
+             ("OpenCTI", "opencti")]
+    connected = set(PlatformIntegrationCredential.objects.filter(
+        integration__integration_type__in=[k for _, k in names]).values_list("integration__integration_type", flat=True))
+    return [{"name": n, "key": k, "connected": k in connected} for n, k in names]
+
+
+def _ti_feed_status():
+    from intergration.threat_intel import feeds
+    from soc.models import ThreatFeedStatus
+    st = {x.feed: x for x in ThreatFeedStatus.objects.all()}
+    out = []
+    for key, (name, _f, _snap, needs_key, about) in feeds.FEEDS.items():
+        x = st.get(key)
+        out.append({"key": key, "name": name, "about": about, "needs_key": needs_key,
+                    "status": x.status if x else "never", "total": x.total if x else 0,
+                    "added": x.added if x else 0, "error": x.error if x else "",
+                    "last_sync": x.last_sync if x else None, "last_success": x.last_success if x else None,
+                    "duration": x.duration_s if x else 0})
+    return out
+
+
 @login_required
 def threat_intel_view(request):
+    from datetime import timedelta
+    from collections import Counter
+    from django.db.models import Count
+    from django.db.models.functions import TruncDate
+    from intergration.threat_intel import feeds, correlate, lookup as ti_lookup
+    from soc import permissions
+
     m = _tenant_or_403(request)
     tenant = m.tenant
-
-    results = {}
-    ioc_results = {}
-    query      = ""
-    query_type = "ip"
+    can_edit = permissions.can(request, m, "incidents")
+    now = timezone.now()
 
     if request.method == "POST":
-        action = request.POST.get("action", "lookup")
-
-        # ── IOC Watchlist add ──────────────────────────────────────────────
+        action = request.POST.get("action", "")
+        ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        if action == "sync":
+            started = feeds.sync_in_background()
+            msg = "Syncing all feeds — progress shows live below." if started else "A sync is already running."
+            if ajax:
+                return JsonResponse({"ok": started, "message": msg})
+            messages.info(request, msg)
+            return redirect("threat_intel")
+        if not can_edit:
+            messages.error(request, "Your role can view threat intel but not change it.")
+            return redirect("threat_intel")
         if action == "add_watchlist":
-            ioc_type = request.POST.get("ioc_type", "ip")
-            value    = request.POST.get("value", "").strip()
-            if value:
-                IOCWatchlist.objects.get_or_create(
-                    tenant=tenant, ioc_type=ioc_type, value=value,
-                    defaults={
-                        "severity":    request.POST.get("severity", "high"),
-                        "description": request.POST.get("description", ""),
-                        "source":      "manual",
-                        "added_by":    request.user,
-                    }
-                )
+            t, v = feeds.classify(request.POST.get("value", ""))
+            ioc_type = request.POST.get("ioc_type") or t
+            if not v or ioc_type not in dict(IOCWatchlist.TYPE_CHOICES):
+                messages.error(request, "Enter a valid IP, domain, URL, hash, email or CVE.")
+            else:
+                obj, created = IOCWatchlist.objects.get_or_create(
+                    tenant=tenant, ioc_type=ioc_type, value=v,
+                    defaults={"severity": request.POST.get("severity", "high") if request.POST.get("severity") in dict(Incident.SEVERITY_CHOICES) else "high",
+                              "description": request.POST.get("description", "")[:500],
+                              "source": request.POST.get("source", "manual")[:100], "added_by": request.user})
                 AuditLog.objects.create(tenant=tenant, user=request.user, action="ioc_watchlist",
-                                        detail=f"{ioc_type}:{value}", ip_address=request.META.get("REMOTE_ADDR"))
-                messages.success(request, f"Added {value} to IOC watchlist.")
-            return redirect("threat_intel")
+                                        detail=f"{ioc_type}:{v}", ip_address=request.META.get("REMOTE_ADDR"))
+                messages.success(request, f"{'Added' if created else 'Already watching'} {v}.")
+        elif action == "import_watchlist":
+            added = skipped = 0
+            sev = request.POST.get("severity") if request.POST.get("severity") in dict(Incident.SEVERITY_CHOICES) else "high"
+            text = request.POST.get("values", "")
+            upload = request.FILES.get("file")
+            if upload and upload.size < 2_000_000:
+                text += "\n" + upload.read().decode("utf-8", "ignore")
+            for raw in list(dict.fromkeys(text.replace(",", "\n").splitlines()))[:5000]:
+                t, v = feeds.classify(raw)
+                if t not in dict(IOCWatchlist.TYPE_CHOICES):
+                    skipped += 1 if raw.strip() else 0
+                    continue
+                _o, created = IOCWatchlist.objects.get_or_create(
+                    tenant=tenant, ioc_type=t, value=v,
+                    defaults={"severity": sev, "source": "import", "added_by": request.user,
+                              "description": request.POST.get("description", "")[:500]})
+                added += created
+            AuditLog.objects.create(tenant=tenant, user=request.user, action="ioc_watchlist",
+                                    detail=f"Imported {added} indicators", ip_address=request.META.get("REMOTE_ADDR"))
+            messages.success(request, f"Imported {added} new indicator(s)" + (f", skipped {skipped} unrecognised line(s)." if skipped else "."))
+        elif action in ("remove_watchlist", "toggle_watchlist"):
+            w = IOCWatchlist.objects.filter(tenant=tenant, pk=request.POST.get("wl_id")).first()
+            if w and action == "remove_watchlist":
+                w.delete()
+            elif w:
+                w.active = not w.active
+                w.save(update_fields=["active"])
+        elif action == "create_incident":
+            ind = request.POST.get("indicator", "").strip()
+            match = next((r for r in correlate.environment_matches(tenant) if r["indicator"] == ind), None)
+            if not match:
+                messages.error(request, "That match is no longer present.")
+            else:
+                t = match["type"]
+                feed_key = next((k for k, (n, *_r) in feeds.FEEDS.items() if n in match["feeds"]), "")
+                inc = Incident.objects.create(
+                    tenant=tenant, severity=match["severity"] if match["severity"] in dict(Incident.SEVERITY_CHOICES) else "high",
+                    category=_TI_CATEGORY.get(feed_key, "other"),
+                    title=f"Threat intel match: {ind} ({match['threat'] or match['verdict']})"[:300],
+                    description="Raised from Threat Intelligence.\n\n"
+                                f"Indicator: {ind} ({t})\nVerdict: {match['verdict']} ({match['score']}/100)\n"
+                                f"Feeds: {', '.join(match['feeds'])}\nThreat: {match['threat']}\n\n"
+                                "Seen in your environment:\n- " + "\n- ".join(match["where"]),
+                    source_ip=ind if t == "ip" else None,
+                    affected_host=ind if t in ("domain", "url") else "",
+                    detected_at=now)
+                AuditLog.objects.create(tenant=tenant, user=request.user, action="incident_create",
+                                        detail=f"#{inc.pk} from threat intel match {ind}",
+                                        ip_address=request.META.get("REMOTE_ADDR"))
+                try:
+                    from soc import notify
+                    notify.notify_incident(inc)
+                except Exception:
+                    pass
+                messages.success(request, f"Incident #{inc.pk} created.")
+                return redirect("incident_detail", pk=inc.pk)
+        elif action == "bulk_lookup":
+            request.session["ti_bulk"] = request.POST.get("values", "")[:20000]
+            return redirect(reverse("threat_intel") + "?bulk=1#lookup")
+        return redirect(reverse("threat_intel") + ("#watchlist" if "watchlist" in action else ""))
 
-        if action == "remove_watchlist":
-            IOCWatchlist.objects.filter(tenant=tenant, pk=request.POST.get("wl_id")).delete()
-            return redirect("threat_intel")
+    # Keep feeds fresh: start a background sync when they are over an hour old.
+    syncing = False
+    if feeds.is_stale():
+        syncing = feeds.sync_in_background(only_stale=True)
 
-        # ── IOC Lookup across all tools ────────────────────────────────────
-        query      = request.POST.get("query", "").strip()
-        query_type = request.POST.get("query_type", "ip")
-        results    = {}
+    from soc.models import ThreatFeedEntry
+    entries = ThreatFeedEntry.objects.all()
+    total = entries.count()
+    by_type = dict(entries.values_list("ioc_type").annotate(n=Count("id")).values_list("ioc_type", "n"))
+    by_feed = {feeds.feed_name(k): n for k, n in entries.values_list("feed").annotate(n=Count("id")).values_list("feed", "n")}
+    new_24h = entries.filter(first_seen__gte=now - timedelta(hours=24)).count()
+    top_threats = list(entries.exclude(feed__in=["cisa_kev", "tor"]).exclude(threat="")
+                       .values("threat").annotate(n=Count("id")).order_by("-n")[:8])
+    daily = {d: n for d, n in entries.filter(first_seen__gte=now - timedelta(days=13))
+             .annotate(d=TruncDate("first_seen")).values_list("d").annotate(n=Count("id")).values_list("d", "n")}
+    days = [(now - timedelta(days=i)).date() for i in range(13, -1, -1)]
+    trend = [{"day": d, "n": daily.get(d, 0)} for d in days]
+    trend_max = max([t["n"] for t in trend] + [1])
 
+    kev_all = sorted(entries.filter(feed="cisa_kev").values("value", "threat", "context", "severity"),
+                     key=lambda e: e["context"].get("date_added") or "", reverse=True)
+    cutoff = (now - timedelta(days=30)).strftime("%Y-%m-%d")
+    kev_30 = [k for k in kev_all if (k["context"].get("date_added") or "") >= cutoff]
+
+    matches = correlate.environment_matches(tenant)
+    env_cves = {r["indicator"] for r in matches if r["type"] == "cve"}
+
+    watchlist = list(IOCWatchlist.objects.filter(tenant=tenant).select_related("added_by").order_by("-active", "-hit_count", "-created_at")[:500])
+    in_feeds = feeds.match_many([w.value for w in watchlist])
+    for w in watchlist:
+        w.feed_hits = sorted({feeds.feed_name(e.feed) for e in in_feeds.get(w.value, [])})
+
+    result = None
+    q = request.GET.get("q", "").strip()
+    if q:
+        result = ti_lookup.investigate(tenant, q, request.GET.get("type", "auto"))
         AuditLog.objects.create(tenant=tenant, user=request.user, action="ioc_search",
-                                detail=f"{query_type}:{query}", ip_address=request.META.get("REMOTE_ADDR"))
+                                detail=f"{result.get('type') or '?'}:{q}"[:500], ip_address=request.META.get("REMOTE_ADDR"))
+    bulk_rows = None
+    if request.GET.get("bulk") and request.session.get("ti_bulk"):
+        bulk_rows = ti_lookup.bulk(tenant, request.session["ti_bulk"])
 
-        # Free, no-key sources so IOC lookup always returns useful data.
-        from intergration.threat_intel import free_intel
-        try:
-            ioc_results = free_intel.lookup(query, query_type)
-        except Exception as e:
-            ioc_results = {"Free intel": {"source": "free", "error": str(e)[:160]}}
-
-        # 1. AbuseIPDB (IPs only)
-        if query_type == "ip":
-            try:
-                from intergration.threat_intel.abuseipdb_client import get_abuseipdb_client
-                c = get_abuseipdb_client()
-                if c:
-                    results["abuseipdb"] = c.check_ip(query)
-            except Exception as e:
-                results["abuseipdb_error"] = str(e)
-
-            # 2. GreyNoise (IPs only)
-            try:
-                from intergration.threat_intel.greynoise_client import get_greynoise_client
-                c = get_greynoise_client()
-                if c:
-                    results["greynoise"] = c.ip_lookup(query)
-            except Exception as e:
-                results["greynoise_error"] = str(e)
-
-            # 3. Shodan (IPs only)
-            try:
-                from intergration.threat_intel.shodan_client import get_shodan_client
-                c = get_shodan_client()
-                if c:
-                    results["shodan"] = c.host_info(query)
-                    results["shodan_services"] = c.get_services_summary(query)
-            except Exception as e:
-                results["shodan_error"] = str(e)
-
-        # 4. VirusTotal (all types)
-        try:
-            from intergration.threat_intel.virustotal_client import get_virustotal_client
-            c = get_virustotal_client()
-            if c:
-                if query_type == "ip":
-                    vt_raw = c.lookup_ip(query)
-                elif query_type == "domain":
-                    vt_raw = c.lookup_domain(query)
-                elif query_type == "hash":
-                    vt_raw = c.lookup_hash(query)
-                elif query_type == "url":
-                    vt_raw = c.lookup_url(query)
-                else:
-                    vt_raw = {}
-                results["virustotal"] = vt_raw
-                results["virustotal_summary"] = c.get_summary(vt_raw)
-                results["virustotal_threats"] = c.get_threat_names(vt_raw)
-        except Exception as e:
-            results["virustotal_error"] = str(e)
-
-        # 5. OTX (all types)
-        try:
-            from intergration.threat_intel.otx_client import get_otx_client
-            c = get_otx_client()
-            if c:
-                if query_type == "ip":
-                    results["otx"] = c.lookup_ip(query)
-                elif query_type == "domain":
-                    results["otx"] = c.lookup_domain(query)
-                elif query_type == "hash":
-                    results["otx"] = c.lookup_hash(query)
-                elif query_type == "url":
-                    results["otx"] = c.lookup_url(query)
-        except Exception as e:
-            results["otx_error"] = str(e)
-
-        # 6. MISP (all types)
-        try:
-            from intergration.threat_intel.misp_client import get_misp_client
-            c = get_misp_client()
-            if c:
-                if query_type == "ip":
-                    results["misp"] = c.search_by_ip(query)
-                elif query_type == "domain":
-                    results["misp"] = c.search_by_domain(query)
-                elif query_type == "hash":
-                    results["misp"] = c.search_by_hash(query)
-        except Exception as e:
-            results["misp_error"] = str(e)
-
-        # 7. URLScan.io (URLs and domains)
-        if query_type in ("url", "domain"):
-            try:
-                from intergration.threat_intel.urlscan_client import get_urlscan_client
-                c = get_urlscan_client()
-                if c:
-                    search_q = f"domain:{query}" if query_type == "domain" else f"page.url:{query}"
-                    results["urlscan"] = c.search(search_q, size=5)
-            except Exception as e:
-                results["urlscan_error"] = str(e)
-
-        # 8. OpenCTI (all types)
-        try:
-            from intergration.threat_intel.opencti_client import get_opencti_client
-            c = get_opencti_client()
-            if c:
-                results["opencti"] = c.search_indicator(query)
-        except Exception as e:
-            results["opencti_error"] = str(e)
-
-        # Fold any configured premium-API results into the normalised view.
-        ab = results.get("abuseipdb") or {}
-        if ab and "error" not in ab:
-            data = ab.get("data", ab)
-            score = data.get("abuseConfidenceScore")
-            if score is not None:
-                ioc_results["AbuseIPDB"] = {
-                    "source": "AbuseIPDB", "malicious": score >= 50, "suspicious": 0 < score < 50,
-                    "reputation": f"Abuse confidence {score}%",
-                    "country": data.get("countryCode", ""),
-                    "tags": [f"{data.get('totalReports',0)} reports"],
-                }
-        vt = results.get("virustotal_summary") or {}
-        if vt:
-            mal = vt.get("malicious", 0)
-            ioc_results["VirusTotal"] = {
-                "source": "VirusTotal", "malicious": mal > 0, "suspicious": vt.get("suspicious", 0) > 0,
-                "reputation": f"{mal} engine(s) flagged malicious",
-                "tags": results.get("virustotal_threats", [])[:6],
-            }
-        gn = results.get("greynoise") or {}
-        if gn and "error" not in gn and gn.get("classification"):
-            ioc_results["GreyNoise"] = {
-                "source": "GreyNoise", "malicious": gn.get("classification") == "malicious",
-                "suspicious": gn.get("classification") == "unknown",
-                "reputation": gn.get("classification", "").title(),
-                "tags": [gn.get("name", "")] if gn.get("name") else [],
-            }
-
-        # Check against local IOC watchlist
-        results["watchlist_hits"] = list(
-            IOCWatchlist.objects.filter(tenant=tenant, value__icontains=query, active=True).values(
-                "ioc_type", "value", "severity", "description", "source"
-            )
-        )
-
-    # Recent MISP events feed
-    try:
-        from intergration.threat_intel.misp_client import get_misp_client
-        misp = get_misp_client()
-        recent_events = misp.get_recent_events(limit=5).get("response", []) if misp else []
-    except Exception:
-        recent_events = []
-
-    watchlist = IOCWatchlist.objects.filter(tenant=tenant, active=True).order_by("-created_at")[:50]
-
-    # Build tool connection status for UI indicators
-    def _ti_tool_status():
-        statuses = {}
-        checks = {
-            "VirusTotal":  "virustotal",
-            "Shodan":      "shodan",
-            "GreyNoise":   "greynoise",
-            "URLScan.io":  "urlscan",
-            "AbuseIPDB":   "abuseipdb",
-            "AlienVault OTX": "otx",
-            "MISP":        "misp",
-            "OpenCTI":     "opencti",
-        }
-        for display_name, itype in checks.items():
-            try:
-                from intergration.models import PlatformIntegrationCredential
-                connected = PlatformIntegrationCredential.objects.filter(
-                    integration__integration_type=itype
-                ).exists()
-            except Exception:
-                connected = False
-            statuses[display_name] = connected
-        return statuses
-
-    ti_tool_status = _ti_tool_status()
-
+    feed_status = _ti_feed_status()
     return render(request, "soc/threat_intel.html", {
-        "membership":    m,
-        "query":         query,
-        "query_type":    query_type,
-        "results":       results,
-        "ioc_results":   ioc_results,
-        "last_ioc":      query,
-        "recent_events": recent_events,
-        "watchlist":     watchlist,
-        "query_types":   [("ip", "IP Address"), ("domain", "Domain"), ("hash", "File Hash"), ("url", "URL")],
-        "ti_tool_status": ti_tool_status,
-        "ti_connected_count": sum(1 for v in ti_tool_status.values() if v),
+        "membership": m, "can_edit": can_edit,
+        "stats": {"total": total, "new_24h": new_24h, "matches": len(matches),
+                  "malicious_matches": sum(1 for r in matches if r["verdict"] == "malicious"),
+                  "watchlist": len([w for w in watchlist if w.active]),
+                  "watch_hits": sum(1 for w in watchlist if w.hit_count),
+                  "kev_30": len(kev_30), "kev_ransomware": sum(1 for k in kev_all if k["context"].get("ransomware")),
+                  "kev_total": len(kev_all), "env_cves": len(env_cves),
+                  "feeds_ok": sum(1 for f in feed_status if f["status"] == "ok"), "feeds_total": len(feed_status)},
+        "by_type": sorted(by_type.items(), key=lambda x: -x[1]), "by_feed": sorted(by_feed.items(), key=lambda x: -x[1]),
+        "type_max": max(list(by_type.values()) + [1]), "feed_max": max(list(by_feed.values()) + [1]),
+        "top_threats": top_threats, "threat_max": max([t["n"] for t in top_threats] + [1]),
+        "trend": trend, "trend_max": trend_max,
+        "kev": kev_30[:20] or kev_all[:20], "env_cves": env_cves,
+        "matches": matches[:200],
+        "watchlist": watchlist,
+        "feed_status": feed_status,
+        "premium": _ti_premium_status(),
+        "result": result, "q": q, "qtype": request.GET.get("type", "auto"),
+        "bulk_rows": bulk_rows, "bulk_text": request.session.get("ti_bulk", "") if request.GET.get("bulk") else "",
+        "feed_choices": [(k, v[0]) for k, v in feeds.FEEDS.items()],
+        "ioc_types": IOCWatchlist.TYPE_CHOICES, "severities": Incident.SEVERITY_CHOICES,
+        "syncing": syncing, "abusech_missing": not getattr(settings_mod, "ABUSECH_AUTH_KEY", ""),
     })
+
+
+@login_required
+def api_ti_feed(request):
+    """Latest feed indicators for the live activity stream. ?type=&feed=&q=&after=<id>&limit="""
+    from intergration.threat_intel import feeds
+    from soc.models import ThreatFeedEntry
+    from django.utils.timesince import timesince
+    _tenant_or_403(request)
+    qs = ThreatFeedEntry.objects.all()
+    if request.GET.get("type"):
+        qs = qs.filter(ioc_type=request.GET["type"])
+    if request.GET.get("feed"):
+        qs = qs.filter(feed=request.GET["feed"])
+    else:
+        qs = qs.exclude(feed__in=["cisa_kev"])
+    if request.GET.get("q"):
+        from django.db.models import Q
+        qq = request.GET["q"][:100]
+        qs = qs.filter(Q(value__icontains=qq) | Q(threat__icontains=qq))
+    after = request.GET.get("after", "")
+    newer = qs.filter(id__gt=int(after)).count() if after.isdigit() else 0
+    try:
+        limit = max(10, min(int(request.GET.get("limit", 50)), 500))
+    except ValueError:
+        limit = 50
+    rows = [{"id": e.id, "value": e.value, "type": e.ioc_type, "feed": feeds.feed_name(e.feed), "feed_key": e.feed,
+             "threat": e.threat, "severity": e.severity, "confidence": e.confidence,
+             "ago": timesince(e.first_seen).split(",")[0] + " ago", "first_seen": e.first_seen.isoformat()}
+            for e in qs.order_by("-first_seen", "-id")[:limit]]
+    return JsonResponse({"rows": rows, "newer": newer, "total": qs.count()})
+
+
+@login_required
+def api_ti_status(request):
+    """Feed sync status for the live progress panel."""
+    from soc.models import ThreatFeedEntry
+    from django.utils.timesince import timesince
+    _tenant_or_403(request)
+    rows = _ti_feed_status()
+    for r in rows:
+        r["last_sync"] = (timesince(r["last_sync"]).split(",")[0] + " ago") if r["last_sync"] else "never"
+        r.pop("last_success", None)
+    return JsonResponse({"feeds": rows, "running": any(r["status"] == "running" for r in rows),
+                         "total": ThreatFeedEntry.objects.count()})
+
+
+@login_required
+def ti_blocklist(request, ioc_type):
+    """Plain-text blocklist for firewalls / proxies / DNS filters. ?feeds=feodo,spamhaus&min_confidence=70"""
+    from intergration.threat_intel import feeds
+    m = _tenant_or_403(request)
+    if ioc_type not in ("ip", "domain", "url", "hash"):
+        raise Http404
+    chosen = [f for f in request.GET.get("feeds", "").split(",") if f in feeds.FEEDS]
+    try:
+        min_conf = int(request.GET.get("min_confidence", 0))
+    except ValueError:
+        min_conf = 0
+    AuditLog.objects.create(tenant=m.tenant, user=request.user, action="report_export",
+                            detail=f"Threat intel blocklist ({ioc_type})", ip_address=request.META.get("REMOTE_ADDR"))
+    resp = HttpResponse(feeds.blocklist_text(ioc_type, chosen, min_conf), content_type="text/plain; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="intelData-blocklist-{ioc_type}.txt"'
+    return resp
+
+
+@login_required
+def ti_watchlist_csv(request):
+    m = _tenant_or_403(request)
+    resp = HttpResponse(content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="intelData-ioc-watchlist.csv"'
+    w = csv.writer(resp)
+    w.writerow(["Type", "Value", "Severity", "Active", "Source", "Hits (30d)", "Last hit", "Description", "Added", "Added by"])
+    for i in IOCWatchlist.objects.filter(tenant=m.tenant).select_related("added_by"):
+        w.writerow([i.ioc_type, i.value, i.severity, "yes" if i.active else "no", i.source, i.hit_count,
+                    i.last_hit or "", i.description, i.created_at, i.added_by.username if i.added_by else ""])
+    return resp
 
 
 # ─────────────────────────────────────────────────────────────────────────────
