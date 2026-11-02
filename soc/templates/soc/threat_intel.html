@@ -79,7 +79,7 @@ details.ti-dd .menu a:hover{background:var(--s2);color:var(--text);}
       <div class="stat-card {% if stats.malicious_matches %}red{% elif stats.matches %}amber{% else %}green{% endif %}">
         <div class="stat-label">Threats in your environment</div>
         <div class="stat-num">{{ stats.matches }}</div>
-        <div class="stat-sub">{% if stats.matches %}{{ stats.malicious_matches }} malicious — see below{% else %}Nothing known-bad found{% endif %}</div>
+        <div class="stat-sub">{% if stats.matches %}{{ stats.malicious_matches }} malicious — see below{% else %}Nothing known-bad found{% endif %}{% if dismissed %} · {{ dismissed|length }} dismissed{% endif %}</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Live indicators</div>
@@ -136,15 +136,43 @@ details.ti-dd .menu a:hover{background:var(--s2);color:var(--text);}
                 <form method="post" style="display:inline;">{% csrf_token %}
                   <input type="hidden" name="action" value="create_incident"><input type="hidden" name="indicator" value="{{ r.indicator }}">
                   <button class="ti-act" style="color:var(--red);">Create incident</button></form>
+                <details class="ti-dd">
+                  <summary class="ti-act">Dismiss</summary>
+                  <form method="post" class="menu" style="padding:12px;min-width:260px;display:grid;gap:8px;">{% csrf_token %}
+                    <input type="hidden" name="action" value="dismiss_threat"><input type="hidden" name="indicator" value="{{ r.indicator }}">
+                    <div style="font-size:12px;font-weight:600;">Dismiss {{ r.indicator|truncatechars:40 }}</div>
+                    <select name="reason" required>{% for v, l in dismiss_reasons %}<option value="{{ v }}" {% if v == "test_data" and "demo" in r.where|join:" " %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+                    <select name="days"><option value="">Until I restore it</option><option value="7">For 7 days</option><option value="30">For 30 days</option><option value="90">For 90 days</option></select>
+                    <input name="note" placeholder="Note (optional)" maxlength="500">
+                    <button class="btn btn-primary btn-sm">Dismiss</button>
+                    <div style="font-size:10px;color:var(--muted);">Hidden from this list, the stats and reports for your organisation only. You can restore it any time.</div>
+                  </form>
+                </details>
                 {% endif %}
               </td>
             </tr>
             {% empty %}
-            <tr><td colspan="6"><div class="empty">✓ None of your indicators appear in any threat feed right now. This re-checks automatically after every feed sync.</div></td></tr>
+            <tr><td colspan="6"><div class="empty">✓ {% if dismissed %}Nothing else to review — {{ dismissed|length }} dismissed below.{% else %}None of your indicators appear in any threat feed right now. This re-checks automatically after every feed sync.{% endif %}</div></td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
+      {% if dismissed %}
+      <details style="border-top:1px solid var(--border);">
+        <summary style="padding:10px 16px;font-size:12px;color:var(--muted2);cursor:pointer;">Dismissed ({{ dismissed|length }})</summary>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Indicator</th><th>Threat</th><th>Reason</th><th>By</th><th>Until</th><th></th></tr></thead>
+          <tbody>{% for r in dismissed %}<tr style="opacity:.75;">
+            <td><div class="ti-mono">{{ r.indicator }}</div><div style="font-size:10px;color:var(--muted);">{{ r.verdict }} · {{ r.feeds|join:", " }}</div></td>
+            <td style="font-size:12px;">{{ r.threat|default:"—" }}</td>
+            <td style="font-size:12px;">{{ r.dismissal.get_reason_display }}{% if r.dismissal.note %}<div style="font-size:11px;color:var(--muted);">{{ r.dismissal.note }}</div>{% endif %}</td>
+            <td style="font-size:11px;color:var(--muted);">{{ r.dismissal.dismissed_by.username|default:"—" }} · {{ r.dismissal.created_at|date:"d M Y" }}</td>
+            <td style="font-size:11px;">{% if r.dismissal.until %}{{ r.dismissal.until|date:"d M Y" }}{% else %}Restored manually{% endif %}</td>
+            <td>{% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore_threat"><input type="hidden" name="id" value="{{ r.dismissal.pk }}">
+              <button class="ti-act">Restore</button></form>{% endif %}</td>
+          </tr>{% endfor %}</tbody></table></div>
+      </details>
+      {% endif %}
     </div>
 
     <div class="grid-2" style="align-items:start;">

@@ -922,6 +922,7 @@ def threat_intel_view(request):
     from django.db.models.functions import TruncDate
     from intergration.threat_intel import feeds, correlate, lookup as ti_lookup
     from soc import permissions
+    from soc.models import ThreatDismissal
 
     m = _tenant_or_403(request)
     tenant = m.tenant
@@ -1011,6 +1012,35 @@ def threat_intel_view(request):
                     pass
                 messages.success(request, f"Incident #{inc.pk} created.")
                 return redirect("incident_detail", pk=inc.pk)
+        elif action == "dismiss_threat":
+            from datetime import timedelta
+            from soc.models import ThreatDismissal
+            ind = request.POST.get("indicator", "").strip()[:512]
+            reason = request.POST.get("reason")
+            if not ind or reason not in dict(ThreatDismissal.REASON_CHOICES):
+                messages.error(request, "Choose a reason to dismiss this threat.")
+            else:
+                days = request.POST.get("days", "")
+                until = now + timedelta(days=int(days)) if days.isdigit() and int(days) > 0 else None
+                ThreatDismissal.objects.update_or_create(
+                    tenant=tenant, indicator=ind,
+                    defaults={"reason": reason, "note": request.POST.get("note", "")[:500], "until": until,
+                              "dismissed_by": request.user})
+                label = dict(ThreatDismissal.REASON_CHOICES)[reason]
+                AuditLog.objects.create(tenant=tenant, user=request.user, action="threat_dismiss",
+                                        detail=f"Dismissed {ind} — {label}" + (f" until {until:%Y-%m-%d}" if until else ""),
+                                        ip_address=request.META.get("REMOTE_ADDR"))
+                messages.success(request, f"{ind} dismissed ({label}" + (f", until {until:%d %b %Y}" if until else "") + ").")
+            return redirect(reverse("threat_intel") + "#matches")
+        elif action == "restore_threat":
+            from soc.models import ThreatDismissal
+            d = ThreatDismissal.objects.filter(tenant=tenant, pk=request.POST.get("id")).first()
+            if d:
+                AuditLog.objects.create(tenant=tenant, user=request.user, action="threat_dismiss",
+                                        detail=f"Restored {d.indicator}", ip_address=request.META.get("REMOTE_ADDR"))
+                messages.success(request, f"{d.indicator} is back in the list.")
+                d.delete()
+            return redirect(reverse("threat_intel") + "#matches")
         elif action == "bulk_lookup":
             request.session["ti_bulk"] = request.POST.get("values", "")[:20000]
             return redirect(reverse("threat_intel") + "?bulk=1#lookup")
@@ -1040,7 +1070,7 @@ def threat_intel_view(request):
     cutoff = (now - timedelta(days=30)).strftime("%Y-%m-%d")
     kev_30 = [k for k in kev_all if (k["context"].get("date_added") or "") >= cutoff]
 
-    matches = correlate.environment_matches(tenant)
+    matches, dismissed = correlate.split_dismissed(tenant, correlate.environment_matches(tenant))
     env_cves = {r["indicator"] for r in matches if r["type"] == "cve"}
 
     watchlist = list(IOCWatchlist.objects.filter(tenant=tenant).select_related("added_by").order_by("-active", "-hit_count", "-created_at")[:500])
@@ -1073,7 +1103,8 @@ def threat_intel_view(request):
         "top_threats": top_threats, "threat_max": max([t["n"] for t in top_threats] + [1]),
         "trend": trend, "trend_max": trend_max,
         "kev": kev_30[:20] or kev_all[:20], "env_cves": env_cves,
-        "matches": matches[:200],
+        "matches": matches[:200], "dismissed": dismissed,
+        "dismiss_reasons": ThreatDismissal.REASON_CHOICES,
         "watchlist": watchlist,
         "feed_status": feed_status,
         "premium": _ti_premium_status(),

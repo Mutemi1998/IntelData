@@ -441,6 +441,7 @@ class AuditLog(models.Model):
         ("tool_change",     "Scanner Tool Changed"),
         ("agent_remove",    "Agent Removed"),
         ("report_schedule", "Report Scheduled"),
+        ("threat_dismiss",  "Threat Dismissed / Restored"),
     ]
 
     tenant      = models.ForeignKey("customers.Tenant", null=True, blank=True, on_delete=models.SET_NULL)
@@ -733,3 +734,33 @@ class ScheduledReport(models.Model):
 
     def recipient_list(self):
         return [e.strip() for e in self.recipients.replace(";", ",").split(",") if e.strip()]
+
+
+class ThreatDismissal(models.Model):
+    """A tenant hid a threat-intel match (false positive, accepted risk, fixed…), optionally until a date."""
+    REASON_CHOICES = [
+        ("false_positive", "False positive"),
+        ("remediated", "Fixed / remediated"),
+        ("accepted_risk", "Accepted risk"),
+        ("test_data", "Test / demo data"),
+        ("not_applicable", "Not applicable to us"),
+    ]
+    tenant       = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="threat_dismissals")
+    indicator    = models.CharField(max_length=512)
+    reason       = models.CharField(max_length=20, choices=REASON_CHOICES, default="false_positive")
+    note         = models.CharField(max_length=500, blank=True)
+    until        = models.DateTimeField(null=True, blank=True, help_text="Blank = until restored")
+    dismissed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at   = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("tenant", "indicator")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.indicator} ({self.reason})"
+
+    @property
+    def active(self):
+        from django.utils import timezone
+        return self.until is None or self.until > timezone.now()

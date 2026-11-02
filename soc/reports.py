@@ -530,7 +530,7 @@ def build_threat_intel(tenant, p, request=None):
     from datetime import timedelta as _td
     from soc.models import IOCWatchlist, ThreatFeedEntry, ThreatFeedStatus
     from intergration.threat_intel import correlate, feeds
-    matches = correlate.environment_matches(tenant)
+    matches, _dismissed = correlate.split_dismissed(tenant, correlate.environment_matches(tenant))
     if p.severity:
         matches = [r for r in matches if r["severity"] in p.severity]
     watch = list(IOCWatchlist.objects.filter(tenant=tenant).order_by("-hit_count", "-created_at"))

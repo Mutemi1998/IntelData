@@ -131,3 +131,18 @@ def environment_matches(tenant, use_cache=True):
         pass
     cache.set(key, rows, 300)
     return rows
+
+
+def split_dismissed(tenant, rows):
+    """(visible rows, dismissed rows). Dismissed rows get a 'dismissal' key. Expired dismissals no longer hide."""
+    from soc.models import ThreatDismissal
+    active = {d.indicator: d for d in ThreatDismissal.objects.filter(tenant=tenant).select_related("dismissed_by")
+              if d.active}
+    shown, hidden = [], []
+    for r in rows:
+        d = active.get(r["indicator"])
+        if d:
+            hidden.append({**r, "dismissal": d})
+        else:
+            shown.append(r)
+    return shown, hidden
