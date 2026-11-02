@@ -5,7 +5,55 @@
 <style>
 {% include "soc/css/soc_vars.css" %}
 {% include "soc/css/layout.css" %}
-.ti-v{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
+/* ── Threat Intelligence page ─────────────────────────────────────────── */
+.ti-wrap{max-width:1400px;margin:0 auto;}
+.ti-hero{background:linear-gradient(135deg,rgba(34,211,238,.08),rgba(139,92,246,.06));border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:18px;}
+.ti-search{display:flex;gap:8px;align-items:stretch;}
+.ti-search .box{flex:1;position:relative;}
+.ti-search .box input{width:100%;height:44px;padding:0 44px 0 40px;font-size:14px;border-radius:8px;background:var(--s1);border:1px solid var(--border2);}
+.ti-search .box input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,211,238,.15);}
+.ti-search .box .ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;}
+.ti-search .box kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--muted);border:1px solid var(--border2);border-radius:4px;padding:1px 6px;background:var(--s2);}
+.ti-search select{width:140px;height:44px;}
+.ti-search .btn{height:44px;padding:0 20px;}
+.ti-hint{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:11px;color:var(--muted);}
+.ti-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 9px;border-radius:999px;background:var(--s2);border:1px solid var(--border);color:var(--muted2);cursor:pointer;text-decoration:none;white-space:nowrap;}
+.ti-chip:hover{border-color:var(--accent);color:var(--accent);}
+.ti-chip.feed{cursor:default;}
+.ti-chip.feed:hover{border-color:var(--border);color:var(--muted2);}
+
+.ti-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:18px;}
+.ti-kpi{background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:14px 16px;cursor:pointer;text-align:left;color:inherit;font:inherit;transition:border-color .15s,transform .15s;}
+.ti-kpi:hover{border-color:var(--accent);transform:translateY(-1px);}
+.ti-kpi .k{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+.ti-kpi .v{font-size:26px;font-weight:800;color:var(--text);margin:6px 0 2px;line-height:1;}
+.ti-kpi .s{font-size:11px;color:var(--muted2);}
+.ti-kpi.red{border-left:3px solid var(--red);}.ti-kpi.red .v{color:var(--red);}
+.ti-kpi.amber{border-left:3px solid var(--amber);}
+.ti-kpi.green{border-left:3px solid var(--green);}
+
+.ti-tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:18px;overflow-x:auto;scrollbar-width:none;}
+.ti-tabs::-webkit-scrollbar{display:none;}
+.ti-tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted2);padding:10px 14px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px;}
+.ti-tab:hover{color:var(--text);}
+.ti-tab.on{color:var(--accent);border-bottom-color:var(--accent);}
+.ti-tab .n{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--s2);color:var(--muted2);}
+.ti-tab .n.red{background:rgba(239,68,68,.18);color:var(--red);}
+.ti-pane{display:none;}
+.ti-pane.on{display:block;animation:tiIn .18s ease-out;}
+@keyframes tiIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+
+.ti-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start;}
+.ti-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;}
+.ti-stack{display:flex;flex-direction:column;gap:16px;}
+.panel{margin-bottom:0;}
+.ti-section{margin-bottom:16px;}
+.ti-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.ti-toolbar input,.ti-toolbar select{width:auto;padding:6px 9px;font-size:12px;}
+.ti-toolbar label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted2);cursor:pointer;}
+.ti-toolbar label input{width:auto;}
+
+.ti-v{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
 .ti-v.malicious,.ti-v.critical{background:rgba(239,68,68,.15);color:var(--red);}
 .ti-v.suspicious,.ti-v.high{background:rgba(245,158,11,.15);color:var(--amber);}
 .ti-v.medium{background:rgba(59,130,246,.15);color:var(--accent);}
@@ -13,36 +61,93 @@
 .ti-v.invalid,.ti-v.never,.ti-v.info{background:var(--s2);color:var(--muted);}
 .ti-v.running{background:rgba(34,211,238,.12);color:var(--accent);}
 .ti-v.error{background:rgba(239,68,68,.12);color:var(--red);}
-.ti-v.needs_key{background:rgba(139,92,246,.12);color:var(--purple);}
-.ti-mono{font-family:monospace;font-size:12px;word-break:break-all;}
-.ti-bar{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:6px;}
-.ti-bar .l{width:130px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ti-v.needs_key,.ti-v.needskey{background:rgba(139,92,246,.12);color:var(--purple);}
+.ti-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;}
+.ti-sub{font-size:11px;color:var(--muted);}
+.ti-act{display:inline-flex;align-items:center;gap:4px;background:var(--s2);border:1px solid var(--border2);color:var(--muted2);border-radius:6px;padding:4px 9px;font-size:11px;font-weight:500;cursor:pointer;text-decoration:none;white-space:nowrap;}
+.ti-act:hover{color:var(--accent);border-color:var(--accent);}
+.ti-act.danger:hover{color:var(--red);border-color:var(--red);}
+.ti-act.primary{background:rgba(34,211,238,.1);color:var(--accent);border-color:rgba(34,211,238,.35);}
+.ti-copy{background:none;border:none;color:var(--muted);cursor:pointer;padding:0 4px;font-size:12px;}
+.ti-copy:hover{color:var(--accent);}
+
+/* Exposure cards */
+.ti-threat{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:start;padding:14px 18px;border-bottom:1px solid var(--border);}
+.ti-threat:last-child{border-bottom:none;}
+.ti-threat:hover{background:rgba(255,255,255,.015);}
+.ti-score{width:52px;height:52px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:18px;line-height:1;}
+.ti-score small{font-size:8px;font-weight:600;letter-spacing:.5px;margin-top:3px;opacity:.8;}
+.ti-score.malicious{background:rgba(239,68,68,.12);color:var(--red);}
+.ti-score.suspicious{background:rgba(245,158,11,.12);color:var(--amber);}
+.ti-score.clean{background:rgba(16,185,129,.1);color:var(--green);}
+.ti-threat h4{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.ti-where{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;}
+.ti-where li{font-size:12px;color:var(--muted2);display:flex;gap:6px;}
+.ti-where li::before{content:"↳";color:var(--muted);}
+.ti-actions{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:130px;}
+
+/* Bars, trend, feeds */
+.ti-bar{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:7px;}
+.ti-bar .l{width:140px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ti-bar .t{flex:1;height:8px;background:var(--s3);border-radius:4px;overflow:hidden;}
-.ti-bar .t span{display:block;height:100%;background:var(--accent);border-radius:4px;}
-.ti-bar .n{width:56px;text-align:right;color:var(--text);}
-.ti-trend{display:flex;align-items:flex-end;gap:3px;height:70px;}
-.ti-trend div{flex:1;background:linear-gradient(var(--accent),var(--accent2));border-radius:3px 3px 0 0;min-height:2px;position:relative;}
-.ti-tabs{display:flex;gap:4px;margin-bottom:12px;}
-.ti-tab{background:var(--s2);border:1px solid var(--border);color:var(--muted2);border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer;}
-.ti-tab.on{border-color:var(--accent);color:var(--accent);}
-.ti-feedrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;}
-.ti-feedrow:last-child{border-bottom:none;}
+.ti-bar .t span{display:block;height:100%;border-radius:4px;background:var(--accent);}
+.ti-bar .n{width:60px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums;}
+.ti-trend{display:flex;align-items:flex-end;gap:4px;height:90px;}
+.ti-trend div{flex:1;background:linear-gradient(var(--accent),var(--accent2));border-radius:3px 3px 0 0;min-height:2px;opacity:.85;}
+.ti-trend div:hover{opacity:1;}
+.ti-feed{display:flex;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid var(--border);font-size:12px;}
+.ti-feed:last-child{border-bottom:none;}
+.ti-feed .name{color:var(--text);font-weight:600;font-size:13px;}
+.ti-feed .meta{color:var(--muted);font-size:11px;margin-top:2px;}
+.ti-feed .cnt{text-align:right;font-size:11px;color:var(--muted2);white-space:nowrap;}
+.ti-feed .cnt b{display:block;color:var(--text);font-size:13px;}
+
+.ti-pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;animation:tiPulse 2s infinite;vertical-align:middle;}
+.ti-pulse.busy{background:var(--accent);}
+@keyframes tiPulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,.6);}70%{box-shadow:0 0 0 8px rgba(16,185,129,0);}100%{box-shadow:0 0 0 0 rgba(16,185,129,0);}}
 .ti-new{animation:tiFlash 2.5s ease-out;}
 @keyframes tiFlash{from{background:rgba(34,211,238,.18);}to{background:transparent;}}
-.ti-filters{display:flex;gap:6px;flex-wrap:wrap;}
-.ti-filters select,.ti-filters input{width:auto;padding:5px 8px;font-size:12px;}
-.ti-act{background:none;border:1px solid var(--border2);color:var(--muted2);border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;text-decoration:none;white-space:nowrap;}
-.ti-act:hover{color:var(--accent);border-color:var(--accent);}
-.ti-pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;box-shadow:0 0 0 0 rgba(16,185,129,.6);animation:tiPulse 2s infinite;}
-@keyframes tiPulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,.6);}70%{box-shadow:0 0 0 8px rgba(16,185,129,0);}100%{box-shadow:0 0 0 0 rgba(16,185,129,0);}}
-.ti-score{font-size:34px;font-weight:800;line-height:1;}
-details.ti-dd{position:relative;display:inline-block;}
-details.ti-dd>summary{list-style:none;}
-details.ti-dd>summary::-webkit-details-marker{display:none;}
-details.ti-dd .menu{position:absolute;right:0;top:110%;z-index:5;background:var(--s1);border:1px solid var(--border2);border-radius:8px;padding:6px;min-width:230px;box-shadow:0 8px 24px rgba(0,0,0,.35);}
-details.ti-dd .menu a{display:block;padding:7px 10px;font-size:12px;color:var(--muted2);border-radius:5px;text-decoration:none;}
-details.ti-dd .menu a:hover{background:var(--s2);color:var(--text);}
+.ti-empty{text-align:center;padding:40px 20px;color:var(--muted);font-size:13px;}
+.ti-empty .big{font-size:30px;margin-bottom:8px;}
+.ti-newbar{padding:8px 18px;font-size:12px;background:rgba(34,211,238,.08);color:var(--accent);cursor:pointer;border-bottom:1px solid var(--border);}
+.ti-result-head{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:start;}
+.ti-bigscore{text-align:center;background:var(--s2);border:1px solid var(--border);border-radius:12px;padding:18px 10px;}
+.ti-bigscore .num{font-size:42px;font-weight:800;line-height:1;}
+.ti-card{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;}
+.ti-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;}
+.ti-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 6px;}
+.ti-label:first-child{margin-top:0;}
+
+/* Menus & dialogs (rendered above everything — nothing clips them) */
+.ti-menu{position:relative;}
+.ti-menu .list{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:50;background:var(--s1);border:1px solid var(--border2);border-radius:10px;padding:6px;min-width:250px;box-shadow:0 12px 32px rgba(0,0,0,.45);}
+.ti-menu.open .list{display:block;}
+.ti-menu .list a{display:block;padding:8px 10px;font-size:12px;color:var(--muted2);border-radius:6px;text-decoration:none;}
+.ti-menu .list a:hover{background:var(--s2);color:var(--text);}
+.ti-menu .list .sep{height:1px;background:var(--border);margin:5px 0;}
+dialog.ti-dlg{margin:auto;max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border2);border-radius:14px;background:var(--s1);color:var(--text);padding:0;width:min(480px,calc(100vw - 32px));box-shadow:0 24px 64px rgba(0,0,0,.55);}
+dialog.ti-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
+.ti-dlg header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);}
+.ti-dlg header h3{margin:0;font-size:15px;}
+.ti-dlg header button{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;}
+.ti-dlg .body{padding:18px 20px;display:grid;gap:12px;}
+.ti-dlg .body label{display:block;font-size:12px;color:var(--muted2);margin-bottom:4px;}
+.ti-dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--border);background:var(--s2);border-radius:0 0 14px 14px;}
+.ti-reasons{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.ti-reasons label{display:flex!important;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--border2);border-radius:8px;cursor:pointer;margin:0!important;font-size:12px!important;color:var(--text)!important;}
+.ti-reasons input{width:auto;}
+.ti-reasons label:has(input:checked){border-color:var(--accent);background:rgba(34,211,238,.07);}
+.ti-toasts{position:fixed;right:20px;bottom:20px;z-index:100;display:flex;flex-direction:column;gap:8px;max-width:380px;}
+.ti-toasts .alert-msg{margin:0;box-shadow:0 8px 24px rgba(0,0,0,.35);background:var(--s1);}
 .hidden{display:none!important;}
+
+@media (max-width:1100px){.ti-grid,.ti-grid-2{grid-template-columns:1fr;}}
+@media (max-width:700px){
+  .ti-search{flex-wrap:wrap;}.ti-search select{width:100%;}.ti-search .btn{width:100%;}
+  .ti-threat{grid-template-columns:auto minmax(0,1fr);}.ti-actions{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;}
+  .ti-result-head{grid-template-columns:1fr;}.ti-reasons{grid-template-columns:1fr;}
+  .page{padding:16px;}
+}
 </style>
 <div class="app">
 {% include "soc/partials/sidebar.html" %}
@@ -50,541 +155,796 @@ details.ti-dd .menu a:hover{background:var(--s2);color:var(--text);}
   <div class="topbar">
     <div>
       <div class="topbar-title">Threat Intelligence</div>
-      <div class="topbar-sub"><span class="ti-pulse"></span><span id="tiSub">{{ stats.total }} live indicators from {{ stats.feeds_ok }} of {{ stats.feeds_total }} feeds</span></div>
+      <div class="topbar-sub"><span class="ti-pulse" id="tiPulse"></span><span id="tiSub">{{ stats.total }} live indicators · {{ stats.feeds_ok }}/{{ stats.feeds_total }} feeds healthy</span></div>
     </div>
     <div class="topbar-right">
-      <button type="button" class="btn btn-primary btn-sm" id="tiSync">↻ Sync feeds now</button>
-      <details class="ti-dd">
-        <summary class="btn btn-outline btn-sm">⬇ Blocklists</summary>
-        <div class="menu">
-          <a href="{% url 'ti_blocklist' 'ip' %}">IPs &amp; networks (firewall)</a>
-          <a href="{% url 'ti_blocklist' 'ip' %}?feeds=feodo,spamhaus,emergingthreats&min_confidence=70">High-confidence IPs only</a>
-          <a href="{% url 'ti_blocklist' 'domain' %}">Domains (DNS filter)</a>
-          <a href="{% url 'ti_blocklist' 'url' %}">URLs (web proxy)</a>
-          <a href="{% url 'ti_blocklist' 'hash' %}">File hashes (EDR)</a>
+      <button type="button" class="btn btn-outline btn-sm" id="tiSync">↻ Sync feeds</button>
+      <div class="ti-menu" id="tiExport">
+        <button type="button" class="btn btn-outline btn-sm" data-menu>⬇ Export ▾</button>
+        <div class="list">
+          <a href="{% url 'ti_blocklist' 'ip' %}">Blocklist · IPs &amp; networks (firewall)</a>
+          <a href="{% url 'ti_blocklist' 'ip' %}?feeds=feodo,spamhaus,emergingthreats&min_confidence=70">Blocklist · high-confidence IPs only</a>
+          <a href="{% url 'ti_blocklist' 'domain' %}">Blocklist · domains (DNS filter)</a>
+          <a href="{% url 'ti_blocklist' 'url' %}">Blocklist · URLs (web proxy)</a>
+          <a href="{% url 'ti_blocklist' 'hash' %}">Blocklist · file hashes (EDR)</a>
+          <div class="sep"></div>
+          <a href="#" id="tiExpCsv">Your exposure (CSV)</a>
           <a href="{% url 'ti_watchlist_csv' %}">Your watchlist (CSV)</a>
-          <a href="{% url 'reports' %}">Threat reports →</a>
+          <a href="{% url 'reports' %}">Threat intelligence report →</a>
         </div>
-      </details>
+      </div>
     </div>
   </div>
 
-  <div class="page">
+  <div class="page"><div class="ti-wrap">
     {% if messages %}{% for msg in messages %}
     <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
     {% endfor %}{% endif %}
-    <div id="tiToast"></div>
 
-    <div class="stat-grid">
-      <div class="stat-card {% if stats.malicious_matches %}red{% elif stats.matches %}amber{% else %}green{% endif %}">
-        <div class="stat-label">Threats in your environment</div>
-        <div class="stat-num">{{ stats.matches }}</div>
-        <div class="stat-sub">{% if stats.matches %}{{ stats.malicious_matches }} malicious — see below{% else %}Nothing known-bad found{% endif %}{% if dismissed %} · {{ dismissed|length }} dismissed{% endif %}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Live indicators</div>
-        <div class="stat-num" id="tiTotal">{{ stats.total }}</div>
-        <div class="stat-sub">+{{ stats.new_24h }} in the last 24h</div>
-      </div>
-      <div class="stat-card {% if stats.env_cves %}red{% endif %}">
-        <div class="stat-label">Exploited CVEs</div>
-        <div class="stat-num">{{ stats.kev_30 }}</div>
-        <div class="stat-sub">added to CISA KEV in 30 days{% if stats.env_cves %} · <strong>{{ stats.env_cves }} in your scans</strong>{% endif %}</div>
-      </div>
-      <div class="stat-card {% if stats.watch_hits %}amber{% endif %}">
-        <div class="stat-label">Watchlist</div>
-        <div class="stat-num">{{ stats.watchlist }}</div>
-        <div class="stat-sub">{{ stats.watch_hits }} with sightings (30d)</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Feeds healthy</div>
-        <div class="stat-num" id="tiFeedsOk">{{ stats.feeds_ok }}/{{ stats.feeds_total }}</div>
-        <div class="stat-sub">auto-refresh hourly</div>
+    <!-- Search -->
+    <div class="ti-hero">
+      <form method="get" class="ti-search" id="tiSearch">
+        <div class="box">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg>
+          <input type="text" name="q" id="tiQ" value="{{ q }}" placeholder="Investigate an IP, domain, URL, file hash, CVE or email…" autocomplete="off" required>
+          <kbd>/</kbd>
+        </div>
+        <select name="type" title="Indicator type">
+          <option value="auto">Auto-detect</option>
+          {% for v, l in ioc_types %}<option value="{{ v }}" {% if qtype == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-primary">Investigate</button>
+      </form>
+      <div class="ti-hint">
+        <span>Try:</span>
+        <a class="ti-chip" href="?q=CVE-2024-3400">CVE-2024-3400</a>
+        <a class="ti-chip" href="?q=8.8.8.8">8.8.8.8</a>
+        <span id="tiRecent"></span>
+        <span style="margin-left:auto;">Defanged input like <code>hxxp://evil[.]com</code> works ·
+          <a href="#" data-goto="investigate" data-bulk>Bulk check</a></span>
       </div>
     </div>
 
     {% if abusech_missing %}
-    <div class="alert-msg info" style="margin-bottom:16px;">
-      <strong>3 more feeds available:</strong> ThreatFox, URLhaus and MalwareBazaar (malware C2s, payload URLs and sample hashes)
-      need a free key from <a href="https://auth.abuse.ch/" target="_blank" rel="noopener">auth.abuse.ch</a>.
-      An administrator adds it to the server as <code>ABUSECH_AUTH_KEY</code>.
+    <div class="alert-msg info" id="tiKeyNote" style="display:flex;gap:10px;align-items:center;">
+      <span style="flex:1;"><strong>3 more feeds available:</strong> ThreatFox, URLhaus and MalwareBazaar need a free key from
+        <a href="https://auth.abuse.ch/" target="_blank" rel="noopener">auth.abuse.ch</a> — an administrator adds it to the server as <code>ABUSECH_AUTH_KEY</code>.</span>
+      <button type="button" class="ti-copy" data-hide-note title="Hide">✕</button>
     </div>
     {% endif %}
 
-    <!-- Threats in your environment -->
-    <div class="panel" id="matches">
-      <div class="panel-head">
-        <span class="panel-title">Threats in your environment</span>
-        <span style="font-size:11px;color:var(--muted);">Your alerts, incidents, scans, findings, domains, monitors, endpoints and watchlist — checked against every feed</span>
-      </div>
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>Indicator</th><th>Verdict</th><th>Threat</th><th>Feeds</th><th>Where you saw it</th><th></th></tr></thead>
-          <tbody>
-            {% for r in matches %}
-            <tr>
-              <td><div class="ti-mono">{{ r.indicator }}</div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;">{{ r.type }}</div></td>
-              <td><span class="ti-v {{ r.verdict }}">{{ r.verdict }}</span> <span style="font-size:11px;color:var(--muted);">{{ r.score }}</span></td>
-              <td style="font-size:12px;">{{ r.threat|default:"—" }}
-                {% if r.context.ransomware %}<span class="ti-v critical">Ransomware</span>{% endif %}</td>
-              <td style="font-size:11px;color:var(--muted2);">{{ r.feeds|join:", " }}</td>
-              <td style="font-size:12px;color:var(--muted2);">{% for w in r.where %}<div>• {{ w }}</div>{% endfor %}
-                {% if r.where_count > 6 %}<div style="color:var(--muted);">+{{ r.where_count|add:"-6" }} more</div>{% endif %}</td>
-              <td style="white-space:nowrap;">
-                <a class="ti-act" href="?q={{ r.indicator|urlencode }}#lookup">Investigate</a>
-                {% if can_edit %}
-                <form method="post" style="display:inline;">{% csrf_token %}
-                  <input type="hidden" name="action" value="create_incident"><input type="hidden" name="indicator" value="{{ r.indicator }}">
-                  <button class="ti-act" style="color:var(--red);">Create incident</button></form>
-                <details class="ti-dd">
-                  <summary class="ti-act">Dismiss</summary>
-                  <form method="post" class="menu" style="padding:12px;min-width:260px;display:grid;gap:8px;">{% csrf_token %}
-                    <input type="hidden" name="action" value="dismiss_threat"><input type="hidden" name="indicator" value="{{ r.indicator }}">
-                    <div style="font-size:12px;font-weight:600;">Dismiss {{ r.indicator|truncatechars:40 }}</div>
-                    <select name="reason" required>{% for v, l in dismiss_reasons %}<option value="{{ v }}" {% if v == "test_data" and "demo" in r.where|join:" " %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-                    <select name="days"><option value="">Until I restore it</option><option value="7">For 7 days</option><option value="30">For 30 days</option><option value="90">For 90 days</option></select>
-                    <input name="note" placeholder="Note (optional)" maxlength="500">
-                    <button class="btn btn-primary btn-sm">Dismiss</button>
-                    <div style="font-size:10px;color:var(--muted);">Hidden from this list, the stats and reports for your organisation only. You can restore it any time.</div>
-                  </form>
-                </details>
-                {% endif %}
-              </td>
-            </tr>
+    <!-- KPIs -->
+    <div class="ti-kpis">
+      <button type="button" class="ti-kpi {% if stats.malicious_matches %}red{% elif stats.matches %}amber{% else %}green{% endif %}" data-goto="exposure">
+        <div class="k">Your exposure</div><div class="v">{{ stats.matches }}</div>
+        <div class="s">{% if stats.matches %}{{ stats.malicious_matches }} malicious{% else %}Nothing known-bad found{% endif %}{% if dismissed %} · {{ dismissed|length }} dismissed{% endif %}</div>
+      </button>
+      <button type="button" class="ti-kpi {% if stats.env_cves %}red{% endif %}" data-goto="vulns">
+        <div class="k">Exploited CVEs</div><div class="v">{{ stats.kev_30 }}</div>
+        <div class="s">new in 30 days{% if stats.env_cves %} · <b style="color:var(--red);">{{ stats.env_cves }} in your scans</b>{% endif %}</div>
+      </button>
+      <button type="button" class="ti-kpi" data-goto="live">
+        <div class="k">Live indicators</div><div class="v" id="tiTotal">{{ stats.total }}</div>
+        <div class="s">+{{ stats.new_24h }} in the last 24h</div>
+      </button>
+      <button type="button" class="ti-kpi {% if stats.watch_hits %}amber{% endif %}" data-goto="watchlist">
+        <div class="k">Watchlist</div><div class="v">{{ stats.watchlist }}</div>
+        <div class="s">{{ stats.watch_hits }} with sightings (30d)</div>
+      </button>
+      <button type="button" class="ti-kpi {% if stats.feeds_ok < 5 %}amber{% else %}green{% endif %}" data-goto="sources">
+        <div class="k">Feeds healthy</div><div class="v" id="tiFeedsOk">{{ stats.feeds_ok }}/{{ stats.feeds_total }}</div>
+        <div class="s" id="tiSyncState">{% if syncing %}Refreshing stale feeds…{% else %}Auto-refresh hourly{% endif %}</div>
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <nav class="ti-tabs" role="tablist">
+      <button class="ti-tab" data-tab="overview">Overview</button>
+      <button class="ti-tab" data-tab="exposure">Your exposure <span class="n {% if matches %}red{% endif %}">{{ matches|length }}</span></button>
+      <button class="ti-tab" data-tab="investigate">Investigate{% if result or bulk_rows %} <span class="n">1</span>{% endif %}</button>
+      <button class="ti-tab" data-tab="live"><span class="ti-pulse" style="margin:0;"></span> Live feed</button>
+      <button class="ti-tab" data-tab="vulns">Exploited CVEs <span class="n">{{ stats.kev_30 }}</span></button>
+      <button class="ti-tab" data-tab="watchlist">Watchlist <span class="n">{{ watchlist|length }}</span></button>
+      <button class="ti-tab" data-tab="sources">Sources</button>
+    </nav>
+
+    <!-- ═══ Overview ═══ -->
+    <section class="ti-pane" data-pane="overview">
+      <div class="ti-grid">
+        <div class="ti-stack">
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Top exposure</span><a href="#" class="ti-act" data-goto="exposure">View all →</a></div>
+            {% for r in matches|slice:":4" %}
+            <div class="ti-threat">
+              <div class="ti-score {{ r.verdict }}">{{ r.score }}<small>RISK</small></div>
+              <div>
+                <h4><span class="ti-mono" style="font-size:13px;">{{ r.indicator }}</span> <span class="ti-v {{ r.verdict }}">{{ r.verdict }}</span>{% if r.context.ransomware %} <span class="ti-v critical">Ransomware</span>{% endif %}</h4>
+                <div class="ti-sub">{{ r.threat|default:"Known-bad indicator" }} · {{ r.feeds|join:", " }} · seen in {{ r.where_count }} place{{ r.where_count|pluralize }}</div>
+              </div>
+              <div><a class="ti-act" href="?q={{ r.indicator|urlencode }}">Investigate</a></div>
+            </div>
             {% empty %}
-            <tr><td colspan="6"><div class="empty">✓ {% if dismissed %}Nothing else to review — {{ dismissed|length }} dismissed below.{% else %}None of your indicators appear in any threat feed right now. This re-checks automatically after every feed sync.{% endif %}</div></td></tr>
+            <div class="ti-empty"><div class="big">✓</div>None of your indicators appear in any threat feed right now.<br><span class="ti-sub">Re-checked automatically after every feed sync.</span></div>
             {% endfor %}
-          </tbody>
-        </table>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">New indicators — last 14 days</span><span class="ti-sub">+{{ stats.new_24h }} today</span></div>
+            <div class="panel-body">
+              <div class="ti-trend">{% for t in trend %}<div style="height:{% widthratio t.n trend_max 100 %}%;" title="{{ t.day|date:'D d M' }}: {{ t.n }} new"></div>{% endfor %}</div>
+              <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:6px;"><span>{{ trend.0.day|date:"d M" }}</span><span>today</span></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Latest exploited vulnerabilities</span><a href="#" class="ti-act" data-goto="vulns">View all →</a></div>
+            <div class="tbl-wrap"><table>
+              <tbody>{% for k in kev|slice:":5" %}<tr>
+                <td style="width:150px;"><a class="ti-mono" href="?q={{ k.value }}">{{ k.value }}</a></td>
+                <td style="font-size:12px;">{{ k.threat }}<div class="ti-sub">{{ k.context.name|truncatechars:70 }}</div></td>
+                <td style="white-space:nowrap;">{% if k.value in env_cves %}<span class="ti-v critical">In your scans</span>{% endif %}{% if k.context.ransomware %} <span class="ti-v high">Ransomware</span>{% endif %}</td>
+                <td class="ti-sub" style="white-space:nowrap;">{{ k.context.date_added }}</td>
+              </tr>{% empty %}<tr><td><div class="ti-empty">Sync feeds to load the catalogue.</div></td></tr>{% endfor %}</tbody>
+            </table></div>
+          </div>
+        </div>
+        <div class="ti-stack">
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Top threats</span></div>
+            <div class="panel-body">
+              {% for t in top_threats %}<div class="ti-bar"><span class="l" title="{{ t.threat }}">{{ t.threat }}</span><span class="t"><span style="width:{% widthratio t.n threat_max 100 %}%;"></span></span><span class="n">{{ t.n }}</span></div>
+              {% empty %}<div class="ti-empty">No data yet.</div>{% endfor %}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Indicators by type</span></div>
+            <div class="panel-body">
+              {% for k, n in by_type %}<div class="ti-bar"><span class="l">{{ k|upper }}</span><span class="t"><span style="width:{% widthratio n type_max 100 %}%;background:var(--purple);"></span></span><span class="n">{{ n }}</span></div>{% endfor %}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Indicators by source</span><a href="#" class="ti-act" data-goto="sources">Sources →</a></div>
+            <div class="panel-body">
+              {% for k, n in by_feed %}<div class="ti-bar"><span class="l">{{ k }}</span><span class="t"><span style="width:{% widthratio n feed_max 100 %}%;background:var(--green);"></span></span><span class="n">{{ n }}</span></div>{% endfor %}
+            </div>
+          </div>
+        </div>
       </div>
+    </section>
+
+    <!-- ═══ Your exposure ═══ -->
+    <section class="ti-pane" data-pane="exposure">
+      <div class="panel ti-section">
+        <div class="panel-head" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <span class="panel-title">Threats in your environment</span>
+            <div class="ti-sub" style="margin-top:2px;">Your alerts, incidents, scans, findings, domains, monitors, endpoints and watchlist — checked against every feed</div>
+          </div>
+          {% if matches %}
+          <div class="ti-toolbar">
+            <input type="search" placeholder="Filter…" data-filter="#tiExpList .ti-threat" style="width:150px;">
+            <select data-filter-attr="#tiExpList .ti-threat" data-attr="verdict"><option value="">All verdicts</option><option value="malicious">Malicious</option><option value="suspicious">Suspicious</option></select>
+            <select data-filter-attr="#tiExpList .ti-threat" data-attr="type"><option value="">All types</option><option value="ip">IP</option><option value="domain">Domain</option><option value="url">URL</option><option value="cve">CVE</option><option value="hash">Hash</option></select>
+          </div>
+          {% endif %}
+        </div>
+        <div id="tiExpList">
+          {% for r in matches %}
+          <div class="ti-threat" data-verdict="{{ r.verdict }}" data-type="{{ r.type }}"
+               data-csv="{{ r.indicator }}|{{ r.type }}|{{ r.verdict }}|{{ r.score }}|{{ r.threat }}|{{ r.feeds|join:'; ' }}|{{ r.where|join:'; ' }}">
+            <div class="ti-score {{ r.verdict }}">{{ r.score }}<small>RISK</small></div>
+            <div style="min-width:0;">
+              <h4>
+                <span class="ti-mono" style="font-size:13px;">{{ r.indicator }}</span>
+                <button type="button" class="ti-copy" data-copy="{{ r.indicator }}" title="Copy">⧉</button>
+                <span class="ti-v {{ r.verdict }}">{{ r.verdict }}</span>
+                <span class="ti-v info">{{ r.type }}</span>
+                {% if r.context.ransomware %}<span class="ti-v critical">Ransomware</span>{% endif %}
+              </h4>
+              <div style="font-size:13px;color:var(--text);">{{ r.threat|default:"Known-bad indicator" }}</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">{% for f in r.feeds %}<span class="ti-chip feed">{{ f }}</span>{% endfor %}</div>
+              <ul class="ti-where">{% for w in r.where %}<li>{{ w }}</li>{% endfor %}
+                {% if r.where_count > 6 %}<li style="color:var(--muted);">and {{ r.where_count|add:"-6" }} more</li>{% endif %}</ul>
+            </div>
+            <div class="ti-actions">
+              <a class="ti-act primary" href="?q={{ r.indicator|urlencode }}">🔎 Investigate</a>
+              {% if can_edit %}
+              <button type="button" class="ti-act" data-incident="{{ r.indicator }}" data-verdict="{{ r.verdict }}" data-threat="{{ r.threat }}" data-feeds="{{ r.feeds|join:', ' }}">⚑ Create incident</button>
+              <button type="button" class="ti-act danger" data-dismiss="{{ r.indicator }}" data-demo="{% if 'demo' in r.where|join:' ' %}1{% endif %}">✕ Dismiss</button>
+              {% endif %}
+            </div>
+          </div>
+          {% empty %}
+          <div class="ti-empty"><div class="big">✓</div>
+            {% if dismissed %}Nothing left to review — {{ dismissed|length }} dismissed below.{% else %}None of your indicators appear in any threat feed right now.<br><span class="ti-sub">Re-checked automatically after every feed sync.</span>{% endif %}</div>
+          {% endfor %}
+          <div class="ti-empty hidden" data-nomatch>No threats match your filter.</div>
+        </div>
+      </div>
+
       {% if dismissed %}
-      <details style="border-top:1px solid var(--border);">
-        <summary style="padding:10px 16px;font-size:12px;color:var(--muted2);cursor:pointer;">Dismissed ({{ dismissed|length }})</summary>
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Dismissed ({{ dismissed|length }})</span><span class="ti-sub">Hidden from your exposure, stats and reports — restore any time</span></div>
         <div class="tbl-wrap"><table>
           <thead><tr><th>Indicator</th><th>Threat</th><th>Reason</th><th>By</th><th>Until</th><th></th></tr></thead>
-          <tbody>{% for r in dismissed %}<tr style="opacity:.75;">
-            <td><div class="ti-mono">{{ r.indicator }}</div><div style="font-size:10px;color:var(--muted);">{{ r.verdict }} · {{ r.feeds|join:", " }}</div></td>
+          <tbody>{% for r in dismissed %}<tr>
+            <td><div class="ti-mono">{{ r.indicator }}</div><div class="ti-sub">{{ r.verdict }} · {{ r.feeds|join:", " }}</div></td>
             <td style="font-size:12px;">{{ r.threat|default:"—" }}</td>
-            <td style="font-size:12px;">{{ r.dismissal.get_reason_display }}{% if r.dismissal.note %}<div style="font-size:11px;color:var(--muted);">{{ r.dismissal.note }}</div>{% endif %}</td>
-            <td style="font-size:11px;color:var(--muted);">{{ r.dismissal.dismissed_by.username|default:"—" }} · {{ r.dismissal.created_at|date:"d M Y" }}</td>
-            <td style="font-size:11px;">{% if r.dismissal.until %}{{ r.dismissal.until|date:"d M Y" }}{% else %}Restored manually{% endif %}</td>
-            <td>{% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore_threat"><input type="hidden" name="id" value="{{ r.dismissal.pk }}">
-              <button class="ti-act">Restore</button></form>{% endif %}</td>
-          </tr>{% endfor %}</tbody></table></div>
-      </details>
+            <td style="font-size:12px;">{{ r.dismissal.get_reason_display }}{% if r.dismissal.note %}<div class="ti-sub">{{ r.dismissal.note }}</div>{% endif %}</td>
+            <td class="ti-sub">{{ r.dismissal.dismissed_by.username|default:"—" }} · {{ r.dismissal.created_at|date:"d M Y" }}</td>
+            <td style="font-size:12px;">{% if r.dismissal.until %}{{ r.dismissal.until|date:"d M Y" }}{% else %}Until restored{% endif %}</td>
+            <td style="text-align:right;">{% if can_edit %}<button type="button" class="ti-act" data-restore="{{ r.dismissal.pk }}" data-label="{{ r.indicator }}">↺ Restore</button>{% endif %}</td>
+          </tr>{% endfor %}</tbody>
+        </table></div>
+      </div>
       {% endif %}
-    </div>
+    </section>
 
-    <div class="grid-2" style="align-items:start;">
-      <!-- Lookup -->
-      <div class="panel" id="lookup">
-        <div class="panel-head"><span class="panel-title">Investigate an indicator</span></div>
+    <!-- ═══ Investigate ═══ -->
+    <section class="ti-pane" data-pane="investigate">
+      {% if result %}
+      <div class="panel ti-section" style="{% if result.verdict == 'malicious' %}border-color:rgba(239,68,68,.45);{% elif result.verdict == 'suspicious' %}border-color:rgba(245,158,11,.45);{% endif %}">
+        <div class="panel-head" style="flex-wrap:wrap;gap:10px;">
+          <span class="panel-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="ti-mono" style="font-size:14px;">{{ result.value|default:result.query }}</span>
+            <button type="button" class="ti-copy" data-copy="{{ result.value|default:result.query }}" title="Copy">⧉</button>
+            {% if result.type %}<span class="ti-v info">{{ result.type }}</span>{% endif %}
+          </span>
+          {% if can_edit and result.type and result.type != "cidr" and not result.error %}
+          <button type="button" class="ti-act primary" data-watch="{{ result.value }}" data-type="{{ result.type }}" data-source="lookup"
+                  data-severity="{% if result.verdict == 'malicious' %}critical{% else %}high{% endif %}">＋ Add to watchlist</button>
+          {% endif %}
+        </div>
         <div class="panel-body">
-          <div class="ti-tabs">
-            <button type="button" class="ti-tab {% if not bulk_rows %}on{% endif %}" data-tab="single">Single lookup</button>
-            <button type="button" class="ti-tab {% if bulk_rows %}on{% endif %}" data-tab="bulk">Bulk check</button>
-          </div>
-          <form method="get" action="#lookup" data-pane="single" class="{% if bulk_rows %}hidden{% endif %}">
-            <div style="display:flex;gap:8px;">
-              <input type="text" name="q" value="{{ q }}" placeholder="IP, domain, URL, file hash, CVE-2024-3400 or email" required style="flex:1;">
-              <select name="type" style="width:120px;">
-                {% for v, l in ioc_types %}{% if forloop.first %}<option value="auto">Auto-detect</option>{% endif %}
-                <option value="{{ v }}" {% if qtype == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
-              </select>
-              <button class="btn btn-primary">Investigate</button>
+          {% if result.error %}<div class="alert-msg error" style="margin:0;">{{ result.error }}</div>{% else %}
+          <div class="ti-result-head">
+            <div class="ti-bigscore">
+              <div class="num" style="color:{% if result.verdict == 'malicious' %}var(--red){% elif result.verdict == 'suspicious' %}var(--amber){% else %}var(--green){% endif %};">{{ result.score }}</div>
+              <div class="ti-sub" style="margin:6px 0 10px;">RISK / 100</div>
+              <span class="ti-v {{ result.verdict }}">{{ result.verdict }}</span>
             </div>
-            <div style="font-size:11px;color:var(--muted);margin-top:6px;">Checks every feed, your own data, free public sources{% for p in premium %}{% if p.connected %}, {{ p.name }}{% endif %}{% endfor %}. Defanged input like <code>hxxp://evil[.]com</code> is fine.</div>
-          </form>
-          <form method="post" data-pane="bulk" class="{% if not bulk_rows %}hidden{% endif %}">{% csrf_token %}
+            <div>
+              <div class="ti-label">Why</div>
+              {% if result.reasons %}<ul style="margin:0 0 0 18px;padding:0;font-size:13px;color:var(--muted2);line-height:1.7;">{% for r in result.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+              {% else %}<p style="color:var(--muted2);font-size:13px;margin:0;">Not found in any feed or connected source. That isn't proof it's safe — it just isn't known-bad.</p>{% endif %}
+
+              {% if result.sightings %}<div class="ti-label">In your environment</div>
+              <ul style="margin:0 0 0 18px;padding:0;font-size:13px;line-height:1.7;">{% for s in result.sightings %}<li>
+                {% if s.incident %}<a href="{% url 'incident_detail' s.incident %}">{{ s.label }}</a>{% elif s.url %}<a href="{% url s.url %}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+
+              <div class="ti-label">Look it up elsewhere</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">{% for name, url in result.links %}<a class="ti-chip" href="{{ url }}" target="_blank" rel="noopener">{{ name }} ↗</a>{% endfor %}</div>
+            </div>
+          </div>
+
+          {% if result.type == "cve" %}
+          <div class="ti-grid-2" style="margin-top:18px;">
+            <div class="ti-card">
+              <div class="ti-label" style="margin-top:0;">Exploitation</div>
+              {% if result.kev %}
+                <div style="color:var(--red);font-weight:700;margin-bottom:4px;">Actively exploited (CISA KEV)</div>
+                <div style="font-size:12px;color:var(--muted2);line-height:1.6;">{{ result.kev.name }}<br>Added {{ result.kev.date_added }} · fix deadline {{ result.kev.due }}
+                  {% if result.kev.ransomware %}<br><strong style="color:var(--red);">Known ransomware use</strong>{% endif %}</div>
+                {% if result.kev.action %}<div style="font-size:12px;margin-top:8px;"><strong>Required action:</strong> {{ result.kev.action }}</div>{% endif %}
+              {% else %}<div style="font-size:13px;color:var(--muted2);">Not in CISA's exploited list.</div>{% endif %}
+              {% if result.cve.epss %}<div style="font-size:12px;margin-top:10px;">EPSS <strong>{{ result.cve.epss.score }}%</strong> chance of exploitation in 30 days <span class="ti-sub">(higher than {{ result.cve.epss.percentile }}% of CVEs)</span></div>{% endif %}
+            </div>
+            <div class="ti-card">
+              <div class="ti-label" style="margin-top:0;">NVD</div>
+              {% with n=result.cve.nvd %}{% if n %}
+                {% if n.cvss %}<div style="margin-bottom:6px;"><strong style="font-size:20px;">{{ n.cvss.score }}</strong> <span class="ti-v {{ n.cvss.severity|lower }}">{{ n.cvss.severity }}</span> <span class="ti-sub">CVSS {{ n.cvss.version }}</span></div>{% endif %}
+                <div style="font-size:12px;color:var(--muted2);line-height:1.55;">{{ n.description|truncatechars:500 }}</div>
+                <div class="ti-sub" style="margin-top:6px;">Published {{ n.published }}{% if n.cwes %} · {{ n.cwes|join:", " }}{% endif %}</div>
+              {% else %}<div class="ti-sub">{{ result.cve.nvd_error|default:"No NVD record." }}</div>{% endif %}{% endwith %}
+            </div>
+          </div>
+          {% endif %}
+
+          {% if result.feed_hits %}
+          <div class="ti-label" style="margin-top:20px;">Feed matches</div>
+          <div class="tbl-wrap" style="border:1px solid var(--border);border-radius:8px;"><table>
+            <thead><tr><th>Feed</th><th>Threat</th><th>Matched</th><th>Severity</th><th>Confidence</th><th>Details</th></tr></thead>
+            <tbody>{% for h in result.feed_hits %}<tr>
+              <td style="font-size:12px;">{{ h.feed }}</td><td style="font-size:12px;">{{ h.threat }}</td>
+              <td class="ti-mono">{{ h.value|truncatechars:60 }}</td><td><span class="ti-v {{ h.severity }}">{{ h.severity }}</span></td>
+              <td style="font-size:12px;">{{ h.confidence }}%</td>
+              <td class="ti-sub">{% for k, v in h.context.items %}{% if v and k != "description" and k != "action" %}<span style="margin-right:8px;"><span style="color:var(--muted2);">{{ k }}:</span> {{ v }}</span>{% endif %}{% endfor %}</td>
+            </tr>{% endfor %}</tbody></table></div>
+          {% endif %}
+
+          {% if result.free or result.premium %}
+          <div class="ti-label" style="margin-top:20px;">Sources</div>
+          <div class="ti-cards">
+            {% for name, d in result.premium.items %}
+            <div class="ti-card">
+              <div style="font-size:12px;font-weight:700;margin-bottom:4px;">{{ name }} {% if d.malicious %}<span class="ti-v malicious">malicious</span>{% elif d.suspicious %}<span class="ti-v suspicious">suspicious</span>{% endif %}</div>
+              <div style="font-size:12px;color:var(--muted2);">{{ d.reputation }}</div>
+            </div>
+            {% endfor %}
+            {% for name, d in result.free.items %}
+            <div class="ti-card">
+              <div style="font-size:12px;font-weight:700;margin-bottom:4px;">{{ name }} {% if d.suspicious %}<span class="ti-v info">note</span>{% endif %}</div>
+              {% if d.error %}<div style="font-size:12px;color:var(--red);">{{ d.error }}</div>{% else %}
+              {% if d.reputation %}<div style="font-size:12px;color:var(--muted2);">{{ d.reputation }}</div>{% endif %}
+              {% if d.country or d.asn %}<div style="font-size:12px;color:var(--muted2);">{{ d.country }} {{ d.asn }}</div>{% endif %}
+              {% if d.tags %}<div style="margin-top:5px;display:flex;gap:4px;flex-wrap:wrap;">{% for t in d.tags %}<span class="ti-chip feed">{{ t }}</span>{% endfor %}</div>{% endif %}
+              {% if d.detail.items %}{% for k, v in d.detail.items %}{% if v %}<div class="ti-sub" style="margin-top:3px;word-break:break-word;"><span style="color:var(--muted2);">{{ k }}:</span> {% if v|length and v.0 and k != "registrar" and k != "org" and k != "registered" and k != "expires" and k != "last_changed" %}{{ v|join:", " }}{% else %}{{ v }}{% endif %}</div>{% endif %}{% endfor %}
+              {% elif d.detail %}<div class="ti-sub">{{ d.detail }}</div>{% endif %}
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% for k, e in result.premium_errors.items %}<div class="ti-sub" style="margin-top:6px;">{{ k }}: {{ e }}</div>{% endfor %}
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="panel ti-section" id="tiBulkPanel">
+        <div class="panel-head"><span class="panel-title">Bulk check</span><span class="ti-sub">Up to 200 indicators · instant, checks local feeds and your watchlist</span></div>
+        <div class="panel-body">
+          <form method="post">{% csrf_token %}
             <input type="hidden" name="action" value="bulk_lookup">
-            <textarea name="values" rows="6" placeholder="Paste up to 200 indicators — one per line, or comma-separated (e.g. firewall logs, email headers, an incident report)">{{ bulk_text }}</textarea>
-            <button class="btn btn-primary btn-sm" style="margin-top:8px;">Check all</button>
-            <span style="font-size:11px;color:var(--muted);margin-left:8px;">Instant: checks local feeds and your watchlist.</span>
+            <textarea name="values" id="tiBulkText" rows="5" placeholder="Paste indicators — one per line, or comma-separated (firewall logs, email headers, an advisory…)">{{ bulk_text }}</textarea>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+              <button class="btn btn-primary btn-sm">Check all</button>
+              <span class="ti-sub" id="tiBulkCount"></span>
+            </div>
           </form>
         </div>
-      </div>
-
-      <!-- Feed sources -->
-      <div class="panel">
-        <div class="panel-head"><span class="panel-title">Feed sources</span><span id="tiSyncState" style="font-size:11px;color:var(--muted);">{% if syncing %}Refreshing stale feeds…{% endif %}</span></div>
-        <div class="panel-body" id="tiFeeds">
-          {% for f in feed_status %}
-          <div class="ti-feedrow" data-feed="{{ f.key }}">
-            <span class="ti-v {{ f.status }}" data-s>{{ f.status|cut:"_" }}</span>
-            <div style="flex:1;min-width:0;">
-              <div style="color:var(--text);font-weight:600;">{{ f.name }}</div>
-              <div style="color:var(--muted);font-size:11px;" data-m>{{ f.about }}{% if f.error %} · <span style="color:var(--red);">{{ f.error|truncatechars:90 }}</span>{% endif %}</div>
-            </div>
-            <div style="text-align:right;font-size:11px;color:var(--muted2);" data-c>{{ f.total }} IOCs<br><span style="color:var(--muted);">{% if f.last_sync %}{{ f.last_sync|timesince }} ago{% else %}never{% endif %}</span></div>
-          </div>
-          {% endfor %}
+        {% if bulk_rows %}
+        <div class="panel-head" style="border-top:1px solid var(--border);">
+          <span class="panel-title">{{ bulk_rows|length }} result{{ bulk_rows|length|pluralize }}</span>
+          <button type="button" class="ti-act" id="tiBulkCsv">⬇ CSV</button>
         </div>
-      </div>
-    </div>
-
-    {% if result %}
-    <!-- Lookup result -->
-    <div class="panel" style="margin-top:4px;{% if result.verdict == 'malicious' %}border-color:rgba(239,68,68,.45);{% elif result.verdict == 'suspicious' %}border-color:rgba(245,158,11,.45);{% endif %}">
-      <div class="panel-head">
-        <span class="panel-title">Result: <span class="ti-mono" style="font-size:14px;">{{ result.value|default:result.query }}</span>
-          {% if result.type %}<span class="badge badge-blue">{{ result.type|upper }}</span>{% endif %}</span>
-        {% if can_edit and result.type and result.type != "cidr" %}
-        <form method="post" style="display:flex;gap:6px;">{% csrf_token %}
-          <input type="hidden" name="action" value="add_watchlist"><input type="hidden" name="value" value="{{ result.value }}">
-          <input type="hidden" name="ioc_type" value="{{ result.type }}"><input type="hidden" name="source" value="lookup">
-          <input type="hidden" name="severity" value="{% if result.verdict == 'malicious' %}critical{% else %}high{% endif %}">
-          <button class="btn btn-outline btn-sm">+ Watch this</button></form>
-        {% endif %}
-      </div>
-      <div class="panel-body">
-        {% if result.error %}<div class="alert-msg error">{{ result.error }}</div>{% else %}
-        <div style="display:grid;grid-template-columns:160px 1fr;gap:18px;align-items:start;">
-          <div style="text-align:center;background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:16px;">
-            <div class="ti-score" style="color:{% if result.verdict == 'malicious' %}var(--red){% elif result.verdict == 'suspicious' %}var(--amber){% else %}var(--green){% endif %};">{{ result.score }}</div>
-            <div style="font-size:10px;color:var(--muted);margin:4px 0 8px;">RISK / 100</div>
-            <span class="ti-v {{ result.verdict }}">{{ result.verdict }}</span>
-          </div>
-          <div>
-            {% if result.reasons %}<div class="stat-label">Why</div>
-            <ul style="margin:4px 0 12px 18px;padding:0;font-size:13px;color:var(--muted2);">{% for r in result.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
-            {% else %}<p style="color:var(--muted2);font-size:13px;margin-top:0;">Not found in any feed or connected source. That isn't proof it's safe — it just isn't known-bad.</p>{% endif %}
-
-            {% if result.sightings %}<div class="stat-label">In your environment</div>
-            <ul style="margin:4px 0 12px 18px;padding:0;font-size:13px;">{% for s in result.sightings %}<li>
-              {% if s.incident %}<a href="{% url 'incident_detail' s.incident %}">{{ s.label }}</a>{% elif s.url %}<a href="{% url s.url %}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}</li>{% endfor %}</ul>{% endif %}
-
-            <div class="stat-label">Look it up elsewhere</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 0;">{% for name, url in result.links %}<a class="ti-act" href="{{ url }}" target="_blank" rel="noopener">{{ name }} ↗</a>{% endfor %}</div>
-          </div>
-        </div>
-
-        {% if result.feed_hits %}
-        <div class="stat-label" style="margin-top:18px;">Feed matches</div>
-        <div class="tbl-wrap"><table>
-          <thead><tr><th>Feed</th><th>Threat</th><th>Matched</th><th>Severity</th><th>Confidence</th><th>Details</th></tr></thead>
-          <tbody>{% for h in result.feed_hits %}<tr>
-            <td style="font-size:12px;">{{ h.feed }}</td><td style="font-size:12px;">{{ h.threat }}</td>
-            <td class="ti-mono">{{ h.value|truncatechars:60 }}</td><td><span class="ti-v {{ h.severity }}">{{ h.severity }}</span></td>
-            <td style="font-size:12px;">{{ h.confidence }}%</td>
-            <td style="font-size:11px;color:var(--muted2);">{% for k, v in h.context.items %}{% if v and k != "description" and k != "action" %}<span style="margin-right:8px;"><span style="color:var(--muted);">{{ k }}:</span> {{ v }}</span>{% endif %}{% endfor %}</td>
+        <div class="tbl-wrap"><table id="tiBulk">
+          <thead><tr><th>Indicator</th><th>Type</th><th>Verdict</th><th>Score</th><th>Why</th><th></th></tr></thead>
+          <tbody>{% for r in bulk_rows %}<tr>
+            <td class="ti-mono">{{ r.value }}</td><td class="ti-sub" style="text-transform:uppercase;">{{ r.type }}</td>
+            <td><span class="ti-v {{ r.verdict }}">{{ r.verdict }}</span>{% if r.watched %} <span class="ti-v needskey">watched</span>{% endif %}</td>
+            <td style="font-size:12px;">{{ r.score }}</td><td class="ti-sub">{{ r.reasons|join:"; " }}</td>
+            <td style="text-align:right;">{% if r.verdict != "invalid" %}<a class="ti-act" href="?q={{ r.value|urlencode }}">Investigate</a>{% endif %}</td>
           </tr>{% endfor %}</tbody></table></div>
         {% endif %}
-
-        {% if result.type == "cve" %}
-        <div class="grid-2" style="margin-top:16px;gap:12px;">
-          <div style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:12px;">
-            <div class="stat-label">Exploitation</div>
-            {% if result.kev %}
-              <div style="color:var(--red);font-weight:700;margin:4px 0;">Actively exploited (CISA KEV)</div>
-              <div style="font-size:12px;color:var(--muted2);">{{ result.kev.name }}<br>Added {{ result.kev.date_added }} · federal fix deadline {{ result.kev.due }}
-                {% if result.kev.ransomware %}<br><strong style="color:var(--red);">Known ransomware use</strong>{% endif %}</div>
-              {% if result.kev.action %}<div style="font-size:12px;margin-top:6px;"><strong>Required action:</strong> {{ result.kev.action }}</div>{% endif %}
-            {% else %}<div style="font-size:13px;color:var(--muted2);margin:4px 0;">Not in CISA's exploited list.</div>{% endif %}
-            {% if result.cve.epss %}<div style="font-size:12px;margin-top:8px;">EPSS: <strong>{{ result.cve.epss.score }}%</strong> chance of exploitation in the next 30 days (higher than {{ result.cve.epss.percentile }}% of CVEs)</div>{% endif %}
-          </div>
-          <div style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:12px;">
-            <div class="stat-label">NVD</div>
-            {% with n=result.cve.nvd %}{% if n %}
-              {% if n.cvss %}<div style="margin:4px 0;"><strong style="font-size:18px;">{{ n.cvss.score }}</strong> <span class="ti-v {{ n.cvss.severity|lower }}">{{ n.cvss.severity }}</span> <span style="font-size:11px;color:var(--muted);">CVSS {{ n.cvss.version }}</span></div>{% endif %}
-              <div style="font-size:12px;color:var(--muted2);line-height:1.5;">{{ n.description|truncatechars:500 }}</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:6px;">Published {{ n.published }}{% if n.cwes %} · {{ n.cwes|join:", " }}{% endif %}</div>
-            {% else %}<div style="font-size:12px;color:var(--muted);">{{ result.cve.nvd_error|default:"No NVD record." }}</div>{% endif %}{% endwith %}
-          </div>
-        </div>
-        {% endif %}
-
-        {% if result.free or result.premium %}
-        <div class="stat-label" style="margin-top:18px;">Sources</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;">
-          {% for name, d in result.premium.items %}
-          <div style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
-            <div style="font-size:12px;font-weight:700;margin-bottom:4px;">{{ name }} {% if d.malicious %}<span class="ti-v malicious">malicious</span>{% elif d.suspicious %}<span class="ti-v suspicious">suspicious</span>{% endif %}</div>
-            <div style="font-size:12px;color:var(--muted2);">{{ d.reputation }}</div>
-          </div>
-          {% endfor %}
-          {% for name, d in result.free.items %}
-          <div style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
-            <div style="font-size:12px;font-weight:700;margin-bottom:4px;">{{ name }} {% if d.suspicious %}<span class="ti-v suspicious">note</span>{% endif %}</div>
-            {% if d.error %}<div style="font-size:12px;color:var(--red);">{{ d.error }}</div>{% else %}
-            {% if d.reputation %}<div style="font-size:12px;color:var(--muted2);">{{ d.reputation }}</div>{% endif %}
-            {% if d.country or d.asn %}<div style="font-size:12px;color:var(--muted2);">{{ d.country }} {{ d.asn }}</div>{% endif %}
-            {% if d.tags %}<div style="margin-top:4px;">{% for t in d.tags %}<span class="badge badge-muted" style="margin:0 3px 3px 0;">{{ t }}</span>{% endfor %}</div>{% endif %}
-            {% if d.detail.items %}{% for k, v in d.detail.items %}{% if v %}<div style="font-size:11px;color:var(--muted);margin-top:3px;word-break:break-word;"><span style="color:var(--muted2);">{{ k }}:</span> {% if v|length and v.0 and k != "registrar" and k != "org" and k != "registered" and k != "expires" and k != "last_changed" %}{{ v|join:", " }}{% else %}{{ v }}{% endif %}</div>{% endif %}{% endfor %}
-            {% elif d.detail %}<div style="font-size:11px;color:var(--muted);">{{ d.detail }}</div>{% endif %}
-            {% endif %}
-          </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-        {% for k, e in result.premium_errors.items %}<div style="font-size:11px;color:var(--muted);margin-top:6px;">{{ k }}: {{ e }}</div>{% endfor %}
-        {% endif %}
       </div>
-    </div>
-    {% endif %}
 
-    {% if bulk_rows %}
-    <div class="panel">
-      <div class="panel-head"><span class="panel-title">Bulk check — {{ bulk_rows|length }} indicator{{ bulk_rows|length|pluralize }}</span>
-        <button type="button" class="btn btn-outline btn-sm" id="tiBulkCsv">⬇ CSV</button></div>
-      <div class="tbl-wrap"><table id="tiBulk">
-        <thead><tr><th>Indicator</th><th>Type</th><th>Verdict</th><th>Score</th><th>Why</th><th></th></tr></thead>
-        <tbody>{% for r in bulk_rows %}<tr>
-          <td class="ti-mono">{{ r.value }}</td><td style="font-size:11px;text-transform:uppercase;color:var(--muted);">{{ r.type }}</td>
-          <td><span class="ti-v {{ r.verdict }}">{{ r.verdict }}</span>{% if r.watched %} <span class="badge badge-purple">watched</span>{% endif %}</td>
-          <td style="font-size:12px;">{{ r.score }}</td><td style="font-size:11px;color:var(--muted2);">{{ r.reasons|join:"; " }}</td>
-          <td>{% if r.verdict != "invalid" %}<a class="ti-act" href="?q={{ r.value|urlencode }}#lookup">Investigate</a>{% endif %}</td>
-        </tr>{% endfor %}</tbody></table></div>
-    </div>
-    {% endif %}
+      {% if not result and not bulk_rows %}
+      <div class="panel"><div class="ti-empty"><div class="big">🔎</div>Use the search bar above to investigate any indicator.<br>
+        <span class="ti-sub">You'll get a risk score, why it's flagged, where it appears in your environment, CVE exploit data and links to other tools.</span></div></div>
+      {% endif %}
+    </section>
 
-    <div class="grid-2" style="align-items:start;">
-      <!-- Live activity -->
+    <!-- ═══ Live feed ═══ -->
+    <section class="ti-pane" data-pane="live">
       <div class="panel">
-        <div class="panel-head">
+        <div class="panel-head" style="flex-wrap:wrap;gap:10px;">
           <span class="panel-title"><span class="ti-pulse"></span>Live threat activity</span>
-          <div class="ti-filters">
+          <div class="ti-toolbar">
             <select id="tiFType"><option value="">All types</option><option value="ip">IPs</option><option value="cidr">Networks</option><option value="domain">Domains</option><option value="url">URLs</option><option value="hash">Hashes</option></select>
             <select id="tiFFeed"><option value="">All feeds</option>{% for k, n in feed_choices %}{% if k != "cisa_kev" %}<option value="{{ k }}">{{ n }}</option>{% endif %}{% endfor %}</select>
-            <input id="tiFQ" placeholder="Filter…" style="width:110px;">
+            <input id="tiFQ" type="search" placeholder="Filter indicator or threat…" style="width:190px;">
+            <label><input type="checkbox" id="tiAuto" checked> Auto-refresh</label>
           </div>
         </div>
-        <div id="tiNewBar" class="hidden" style="padding:6px 16px;font-size:12px;background:rgba(34,211,238,.08);color:var(--accent);cursor:pointer;">↑ <span></span> new indicators — click to show</div>
-        <div class="tbl-wrap" style="max-height:520px;overflow:auto;">
+        <div id="tiNewBar" class="ti-newbar hidden">↑ <span></span> new indicators — click to show</div>
+        <div class="tbl-wrap" style="max-height:640px;overflow:auto;">
           <table>
-            <thead><tr><th>Indicator</th><th>Threat</th><th>Feed</th><th>Seen</th><th></th></tr></thead>
-            <tbody id="tiStream"><tr><td colspan="5"><div class="empty">Loading…</div></td></tr></tbody>
+            <thead style="position:sticky;top:0;background:var(--s1);z-index:1;"><tr><th>Indicator</th><th>Threat</th><th>Feed</th><th>Confidence</th><th>Seen</th><th></th></tr></thead>
+            <tbody id="tiStream"><tr><td colspan="6"><div class="ti-empty">Loading…</div></td></tr></tbody>
           </table>
         </div>
-        <div style="padding:8px 16px;font-size:11px;color:var(--muted);" id="tiStreamFoot"></div>
-      </div>
-
-      <!-- Insights -->
-      <div style="display:flex;flex-direction:column;gap:16px;">
-        <div class="panel">
-          <div class="panel-head"><span class="panel-title">New indicators — 14 days</span></div>
-          <div class="panel-body">
-            <div class="ti-trend">{% for t in trend %}<div style="height:{% widthratio t.n trend_max 100 %}%;" title="{{ t.day|date:'d M' }}: {{ t.n }}"></div>{% endfor %}</div>
-            <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:4px;"><span>{{ trend.0.day|date:"d M" }}</span><span>today</span></div>
-          </div>
-        </div>
-        <div class="panel">
-          <div class="panel-head"><span class="panel-title">Top threats</span></div>
-          <div class="panel-body">
-            {% for t in top_threats %}<div class="ti-bar"><span class="l" title="{{ t.threat }}">{{ t.threat }}</span><span class="t"><span style="width:{% widthratio t.n threat_max 100 %}%;"></span></span><span class="n">{{ t.n }}</span></div>
-            {% empty %}<div class="empty">No data yet.</div>{% endfor %}
-          </div>
-        </div>
-        <div class="panel">
-          <div class="panel-head"><span class="panel-title">By type &amp; source</span></div>
-          <div class="panel-body">
-            {% for k, n in by_type %}<div class="ti-bar"><span class="l">{{ k|upper }}</span><span class="t"><span style="width:{% widthratio n type_max 100 %}%;background:var(--purple);"></span></span><span class="n">{{ n }}</span></div>{% endfor %}
-            <div style="height:8px;"></div>
-            {% for k, n in by_feed %}<div class="ti-bar"><span class="l">{{ k }}</span><span class="t"><span style="width:{% widthratio n feed_max 100 %}%;background:var(--green);"></span></span><span class="n">{{ n }}</span></div>{% endfor %}
-          </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-top:1px solid var(--border);">
+          <span class="ti-sub" id="tiStreamFoot"></span>
+          <button type="button" class="ti-act" id="tiMore">Load more</button>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- CISA KEV -->
-    <div class="panel">
-      <div class="panel-head"><span class="panel-title">Newly exploited vulnerabilities (CISA KEV)</span>
-        <span style="font-size:11px;color:var(--muted);">{{ stats.kev_total }} in catalogue · {{ stats.kev_ransomware }} used by ransomware</span></div>
-      <div class="tbl-wrap">
-        <table>
+    <!-- ═══ Exploited CVEs ═══ -->
+    <section class="ti-pane" data-pane="vulns">
+      <div class="panel">
+        <div class="panel-head" style="flex-wrap:wrap;gap:10px;">
+          <div><span class="panel-title">Newly exploited vulnerabilities (CISA KEV)</span>
+            <div class="ti-sub" style="margin-top:2px;">{{ stats.kev_total }} in the catalogue · {{ stats.kev_ransomware }} used by ransomware · showing the latest {{ kev|length }}</div></div>
+          <div class="ti-toolbar">
+            <input type="search" placeholder="CVE, vendor, product…" data-filter="#tiKev tbody tr" style="width:180px;">
+            <label><input type="checkbox" data-only="#tiKev tbody tr" data-attr="env"> In my scans</label>
+            <label><input type="checkbox" data-only="#tiKev tbody tr" data-attr="ransom"> Ransomware</label>
+          </div>
+        </div>
+        <div class="tbl-wrap"><table id="tiKev">
           <thead><tr><th>CVE</th><th>Product</th><th>Vulnerability</th><th>Added</th><th>Fix by</th><th></th></tr></thead>
           <tbody>
             {% for k in kev %}
-            <tr {% if k.value in env_cves %}style="background:rgba(239,68,68,.06);"{% endif %}>
-              <td class="ti-mono"><a href="?q={{ k.value }}#lookup">{{ k.value }}</a>
+            <tr data-env="{% if k.value in env_cves %}1{% endif %}" data-ransom="{% if k.context.ransomware %}1{% endif %}" {% if k.value in env_cves %}style="background:rgba(239,68,68,.06);"{% endif %}>
+              <td style="white-space:nowrap;"><a class="ti-mono" href="?q={{ k.value }}">{{ k.value }}</a>
                 {% if k.value in env_cves %}<div><span class="ti-v critical">In your scans</span></div>{% endif %}</td>
               <td style="font-size:12px;">{{ k.threat }}</td>
               <td style="font-size:12px;color:var(--muted2);">{{ k.context.name }}{% if k.context.ransomware %} <span class="ti-v critical">Ransomware</span>{% endif %}</td>
               <td style="font-size:12px;white-space:nowrap;">{{ k.context.date_added }}</td>
               <td style="font-size:12px;white-space:nowrap;">{{ k.context.due }}</td>
-              <td><a class="ti-act" href="https://nvd.nist.gov/vuln/detail/{{ k.value }}" target="_blank" rel="noopener">NVD ↗</a></td>
+              <td style="white-space:nowrap;text-align:right;"><a class="ti-act" href="?q={{ k.value }}">Details</a> <a class="ti-act" href="https://nvd.nist.gov/vuln/detail/{{ k.value }}" target="_blank" rel="noopener">NVD ↗</a></td>
             </tr>
-            {% empty %}<tr><td colspan="6"><div class="empty">Sync feeds to load the catalogue.</div></td></tr>{% endfor %}
+            {% empty %}<tr><td colspan="6"><div class="ti-empty">Sync feeds to load the catalogue.</div></td></tr>{% endfor %}
           </tbody>
-        </table>
+        </table></div>
       </div>
-    </div>
+    </section>
 
-    <!-- Watchlist -->
-    <div class="panel" id="watchlist">
-      <div class="panel-head"><span class="panel-title">IOC watchlist</span>
-        <span style="font-size:11px;color:var(--muted);">Indicators you care about — sightings in your alerts are counted, and feed matches are flagged</span></div>
-      {% if can_edit %}
-      <div class="panel-body" style="border-bottom:1px solid var(--border);">
-        <div class="grid-2" style="gap:16px;">
-          <form method="post" style="display:grid;grid-template-columns:1fr 110px 110px;gap:8px;align-items:end;">{% csrf_token %}
-            <input type="hidden" name="action" value="add_watchlist">
-            <div style="grid-column:1/-1;font-size:12px;font-weight:600;">Add one</div>
-            <input name="value" placeholder="IP, domain, URL, hash, email or CVE" required>
-            <select name="ioc_type"><option value="">Auto</option>{% for v, l in ioc_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
-            <select name="severity">{% for v, l in severities %}<option value="{{ v }}" {% if v == "high" %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-            <input name="description" placeholder="Why it matters (optional)" style="grid-column:1/3;">
-            <button class="btn btn-primary btn-sm">+ Add</button>
-          </form>
-          <form method="post" enctype="multipart/form-data" style="display:grid;gap:8px;">{% csrf_token %}
-            <input type="hidden" name="action" value="import_watchlist">
-            <div style="font-size:12px;font-weight:600;">Import many</div>
-            <textarea name="values" rows="2" placeholder="Paste indicators (one per line) — types are detected automatically" style="min-height:52px;"></textarea>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <input type="file" name="file" accept=".txt,.csv" style="flex:1;padding:5px;">
-              <select name="severity" style="width:110px;">{% for v, l in severities %}<option value="{{ v }}" {% if v == "high" %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-              <button class="btn btn-outline btn-sm">Import</button>
-            </div>
-          </form>
+    <!-- ═══ Watchlist ═══ -->
+    <section class="ti-pane" data-pane="watchlist">
+      <div class="panel">
+        <div class="panel-head" style="flex-wrap:wrap;gap:10px;">
+          <div><span class="panel-title">IOC watchlist</span>
+            <div class="ti-sub" style="margin-top:2px;">Indicators you care about — sightings in your alerts are counted and feed matches are flagged</div></div>
+          <div class="ti-toolbar">
+            {% if watchlist %}<input type="search" placeholder="Filter…" data-filter="#tiWatch tbody tr" style="width:150px;">{% endif %}
+            {% if can_edit %}
+            <button type="button" class="btn btn-outline btn-sm" data-open="dlgImport">⇪ Import</button>
+            <button type="button" class="btn btn-primary btn-sm" data-watch="" data-type="" data-source="manual" data-severity="high">＋ Add indicator</button>
+            {% endif %}
+          </div>
         </div>
-      </div>
-      {% endif %}
-      <div class="tbl-wrap">
-        <table>
+        <div class="tbl-wrap"><table id="tiWatch">
           <thead><tr><th>Indicator</th><th>Severity</th><th>In feeds</th><th>Sightings (30d)</th><th>Source</th><th>Added</th><th></th></tr></thead>
           <tbody>
             {% for w in watchlist %}
-            <tr {% if not w.active %}style="opacity:.5;"{% endif %}>
-              <td><div class="ti-mono">{{ w.value }}</div><div style="font-size:10px;color:var(--muted);">{{ w.get_ioc_type_display }}{% if w.description %} · {{ w.description|truncatechars:60 }}{% endif %}</div></td>
+            <tr {% if not w.active %}style="opacity:.55;"{% endif %}>
+              <td><div class="ti-mono">{{ w.value }} <button type="button" class="ti-copy" data-copy="{{ w.value }}" title="Copy">⧉</button></div>
+                <div class="ti-sub">{{ w.get_ioc_type_display }}{% if not w.active %} · paused{% endif %}{% if w.description %} · {{ w.description|truncatechars:70 }}{% endif %}</div></td>
               <td><span class="ti-v {{ w.severity }}">{{ w.severity }}</span></td>
-              <td style="font-size:11px;">{% if w.feed_hits %}<span class="ti-v malicious">{{ w.feed_hits|join:", " }}</span>{% else %}<span style="color:var(--muted);">—</span>{% endif %}</td>
-              <td style="font-size:12px;">{% if w.hit_count %}<strong style="color:var(--amber);">{{ w.hit_count }}</strong> · last {{ w.last_hit|timesince }} ago{% else %}<span style="color:var(--muted);">0</span>{% endif %}</td>
-              <td style="font-size:11px;color:var(--muted2);">{{ w.source|default:"manual" }}</td>
-              <td style="font-size:11px;color:var(--muted);">{{ w.created_at|date:"d M Y" }}{% if w.added_by %} · {{ w.added_by.username }}{% endif %}</td>
-              <td style="white-space:nowrap;">
-                <a class="ti-act" href="?q={{ w.value|urlencode }}#lookup">Investigate</a>
+              <td>{% if w.feed_hits %}<span class="ti-v malicious">{{ w.feed_hits|join:", " }}</span>{% else %}<span class="ti-sub">—</span>{% endif %}</td>
+              <td style="font-size:12px;">{% if w.hit_count %}<strong style="color:var(--amber);">{{ w.hit_count }}</strong> <span class="ti-sub">· last {{ w.last_hit|timesince }} ago</span>{% else %}<span class="ti-sub">0</span>{% endif %}</td>
+              <td class="ti-sub">{{ w.source|default:"manual" }}</td>
+              <td class="ti-sub">{{ w.created_at|date:"d M Y" }}{% if w.added_by %} · {{ w.added_by.username }}{% endif %}</td>
+              <td style="white-space:nowrap;text-align:right;">
+                <a class="ti-act" href="?q={{ w.value|urlencode }}">Investigate</a>
                 {% if can_edit %}
                 <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="wl_id" value="{{ w.pk }}">
-                  <button name="action" value="toggle_watchlist" class="ti-act">{% if w.active %}Pause{% else %}Resume{% endif %}</button>
-                  <button name="action" value="remove_watchlist" class="ti-act" style="color:var(--red);" onclick="return confirm('Remove {{ w.value|escapejs }} from the watchlist?')">✕</button></form>
+                  <button name="action" value="toggle_watchlist" class="ti-act">{% if w.active %}Pause{% else %}Resume{% endif %}</button></form>
+                <button type="button" class="ti-act danger" data-unwatch="{{ w.pk }}" data-label="{{ w.value }}">✕</button>
                 {% endif %}
               </td>
             </tr>
-            {% empty %}<tr><td colspan="7"><div class="empty">Nothing watched yet. Add indicators from incidents, partner advisories or your own investigations.</div></td></tr>{% endfor %}
+            {% empty %}<tr><td colspan="7"><div class="ti-empty"><div class="big">👁</div>Nothing watched yet.<br><span class="ti-sub">Add indicators from incidents, partner advisories or your own investigations.</span></div></td></tr>{% endfor %}
           </tbody>
-        </table>
+        </table></div>
       </div>
-    </div>
+    </section>
 
-    <!-- Premium sources -->
-    <div class="panel">
-      <div class="panel-head"><span class="panel-title">Deeper lookups (optional API keys)</span>
-        <a href="{% url 'settings' %}?tab=integrations" style="font-size:11px;">Connect in Settings →</a></div>
-      <div class="panel-body" style="display:flex;gap:8px;flex-wrap:wrap;">
-        {% for p in premium %}<span class="badge {% if p.connected %}badge-green{% else %}badge-muted{% endif %}" style="padding:5px 10px;">{% if p.connected %}✓{% else %}○{% endif %} {{ p.name }}</span>{% endfor %}
+    <!-- ═══ Sources ═══ -->
+    <section class="ti-pane" data-pane="sources">
+      <div class="ti-grid">
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Threat feeds</span><span class="ti-sub" id="tiSyncState2">{% if syncing %}Refreshing stale feeds…{% else %}Refreshed hourly · or sync now{% endif %}</span></div>
+          <div id="tiFeeds">
+            {% for f in feed_status %}
+            <div class="ti-feed" data-feed="{{ f.key }}">
+              <span class="ti-v {{ f.status }}" data-s style="min-width:72px;text-align:center;">{% if f.status == "needs_key" %}needs key{% else %}{{ f.status }}{% endif %}</span>
+              <div style="flex:1;min-width:0;">
+                <div class="name">{{ f.name }}</div>
+                <div class="meta" data-m>{{ f.about }}{% if f.error %} · <span style="color:var(--red);">{{ f.error|truncatechars:90 }}</span>{% endif %}</div>
+              </div>
+              <div class="cnt" data-c><b>{{ f.total }}</b>{% if f.last_sync %}{{ f.last_sync|timesince }} ago{% else %}never{% endif %}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="ti-stack">
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Deeper lookups</span><a href="{% url 'settings' %}?tab=integrations" class="ti-act">Connect →</a></div>
+            <div class="panel-body">
+              <div class="ti-sub" style="margin-bottom:10px;">Optional API keys add these to every investigation.</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                {% for p in premium %}<span class="ti-v {% if p.connected %}ok{% else %}never{% endif %}" style="padding:5px 10px;">{% if p.connected %}✓{% else %}○{% endif %} {{ p.name }}</span>{% endfor %}
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Blocklists</span></div>
+            <div class="panel-body" style="display:grid;gap:8px;">
+              <div class="ti-sub">Plain-text lists for your firewall, DNS filter, proxy or EDR. Tor exit nodes are left out unless you ask for them.</div>
+              <a class="ti-act" href="{% url 'ti_blocklist' 'ip' %}">⬇ IPs &amp; networks</a>
+              <a class="ti-act" href="{% url 'ti_blocklist' 'ip' %}?feeds=feodo,spamhaus,emergingthreats&min_confidence=70">⬇ High-confidence IPs</a>
+              <a class="ti-act" href="{% url 'ti_blocklist' 'domain' %}">⬇ Domains</a>
+              <a class="ti-act" href="{% url 'ti_blocklist' 'url' %}">⬇ URLs</a>
+              <a class="ti-act" href="{% url 'ti_blocklist' 'hash' %}">⬇ File hashes</a>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
+    </section>
+  </div></div>
 </div>
 </div>
 
-<form method="post" id="tiWatchForm" class="hidden">{% csrf_token %}
-  <input type="hidden" name="action" value="add_watchlist"><input type="hidden" name="value"><input type="hidden" name="ioc_type">
-  <input type="hidden" name="source"><input type="hidden" name="severity" value="high">
-</form>
+<!-- ═══ Dialogs ═══ -->
+<dialog class="ti-dlg" id="dlgDismiss">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="dismiss_threat"><input type="hidden" name="indicator">
+    <header><h3>Dismiss threat</h3><button type="button" data-close>×</button></header>
+    <div class="body">
+      <div class="ti-mono" data-show-indicator style="font-size:13px;background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;"></div>
+      <div><label>Why?</label>
+        <div class="ti-reasons">{% for v, l in dismiss_reasons %}<label><input type="radio" name="reason" value="{{ v }}" required {% if forloop.first %}checked{% endif %}> {{ l }}</label>{% endfor %}</div></div>
+      <div><label>For how long?</label>
+        <select name="days"><option value="">Until I restore it</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
+      <div><label>Note <span class="ti-sub">(optional)</span></label><input name="note" maxlength="500" placeholder="e.g. Sample output from the demo scanner"></div>
+      <div class="ti-sub">Hidden from your exposure, stats and reports — for your organisation only. You can restore it any time.</div>
+    </div>
+    <footer><button type="button" class="btn btn-outline btn-sm" data-close>Cancel</button><button class="btn btn-primary btn-sm">Dismiss</button></footer>
+  </form>
+</dialog>
+
+<dialog class="ti-dlg" id="dlgIncident">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="create_incident"><input type="hidden" name="indicator">
+    <header><h3>Create incident</h3><button type="button" data-close>×</button></header>
+    <div class="body">
+      <div style="font-size:13px;color:var(--muted2);">An incident will be opened with this indicator, its feeds and everywhere it was seen, and your team will be notified.</div>
+      <div class="ti-card"><div class="ti-mono" data-show-indicator style="font-size:13px;"></div><div class="ti-sub" data-show-detail style="margin-top:4px;"></div></div>
+    </div>
+    <footer><button type="button" class="btn btn-outline btn-sm" data-close>Cancel</button><button class="btn btn-primary btn-sm">Create incident</button></footer>
+  </form>
+</dialog>
+
+<dialog class="ti-dlg" id="dlgWatch">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="add_watchlist"><input type="hidden" name="source" value="manual">
+    <header><h3>Add to watchlist</h3><button type="button" data-close>×</button></header>
+    <div class="body">
+      <div><label>Indicator</label><input name="value" required placeholder="IP, domain, URL, hash, email or CVE"></div>
+      <div class="ti-grid-2" style="gap:10px;">
+        <div><label>Type</label><select name="ioc_type"><option value="">Auto-detect</option>{% for v, l in ioc_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div><label>Severity</label><select name="severity">{% for v, l in severities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+      </div>
+      <div><label>Why it matters <span class="ti-sub">(optional)</span></label><input name="description" maxlength="500" placeholder="e.g. From partner advisory 2026-11"></div>
+    </div>
+    <footer><button type="button" class="btn btn-outline btn-sm" data-close>Cancel</button><button class="btn btn-primary btn-sm">Add to watchlist</button></footer>
+  </form>
+</dialog>
+
+<dialog class="ti-dlg" id="dlgImport">
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    <input type="hidden" name="action" value="import_watchlist">
+    <header><h3>Import indicators</h3><button type="button" data-close>×</button></header>
+    <div class="body">
+      <div><label>Paste indicators <span class="ti-sub">(one per line — types are detected automatically)</span></label>
+        <textarea name="values" rows="6" placeholder="203.0.113.7&#10;evil-domain.example&#10;CVE-2024-3400"></textarea></div>
+      <div><label>…or upload a .txt / .csv file</label><input type="file" name="file" accept=".txt,.csv"></div>
+      <div class="ti-grid-2" style="gap:10px;">
+        <div><label>Severity</label><select name="severity">{% for v, l in severities %}<option value="{{ v }}" {% if v == "high" %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div><label>Description <span class="ti-sub">(optional)</span></label><input name="description" maxlength="500"></div>
+      </div>
+    </div>
+    <footer><button type="button" class="btn btn-outline btn-sm" data-close>Cancel</button><button class="btn btn-primary btn-sm">Import</button></footer>
+  </form>
+</dialog>
+
+<dialog class="ti-dlg" id="dlgConfirm">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action"><input type="hidden" name="wl_id"><input type="hidden" name="id">
+    <header><h3 data-title>Are you sure?</h3><button type="button" data-close>×</button></header>
+    <div class="body"><div style="font-size:13px;color:var(--muted2);" data-text></div></div>
+    <footer><button type="button" class="btn btn-outline btn-sm" data-close>Cancel</button><button class="btn btn-sm" data-ok>Confirm</button></footer>
+  </form>
+</dialog>
+
+<div class="ti-toasts" id="tiToasts"></div>
 
 <script>
 (function () {
   const CSRF = "{{ csrf_token }}";
   const CAN_EDIT = {% if can_edit %}true{% else %}false{% endif %};
   const FEED_URL = "{% url 'api_ti_feed' %}", STATUS_URL = "{% url 'api_ti_status' %}";
+  const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = s => { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+  const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } },
+                  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
 
   function toast(msg, kind) {
-    const box = document.getElementById('tiToast');
     const d = document.createElement('div');
     d.className = 'alert-msg ' + (kind || 'info'); d.textContent = msg;
-    box.appendChild(d); setTimeout(() => d.remove(), 6000);
+    $('#tiToasts').appendChild(d); setTimeout(() => d.remove(), 5000);
   }
 
-  // Tabs
-  document.querySelectorAll('.ti-tab').forEach(t => t.addEventListener('click', () => {
-    document.querySelectorAll('.ti-tab').forEach(x => x.classList.toggle('on', x === t));
-    document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== t.dataset.tab));
+  // ── Tabs (URL hash keeps the tab across reloads and redirects) ──
+  const ALIAS = {matches: 'exposure', lookup: 'investigate'};
+  const TABS = $$('.ti-tab').map(t => t.dataset.tab);
+  function show(tab, push) {
+    tab = ALIAS[tab] || tab;
+    if (!TABS.includes(tab)) tab = 'overview';
+    $$('.ti-tab').forEach(t => t.classList.toggle('on', t.dataset.tab === tab));
+    $$('.ti-pane').forEach(p => p.classList.toggle('on', p.dataset.pane === tab));
+    if (push) history.replaceState(null, '', location.pathname + location.search + '#' + tab);
+    store.set('ti-tab', tab);
+    if (tab === 'live') startStream();
+  }
+  $$('.ti-tab').forEach(t => t.addEventListener('click', () => show(t.dataset.tab, true)));
+  $$('[data-goto]').forEach(el => el.addEventListener('click', e => {
+    e.preventDefault(); show(el.dataset.goto, true);
+    if (el.hasAttribute('data-bulk')) setTimeout(() => $('#tiBulkText').focus(), 50);
+    window.scrollTo({top: $('.ti-tabs').offsetTop - 20, behavior: 'smooth'});
   }));
+  const initial = location.hash.slice(1) || ({% if result or bulk_rows %}'investigate'{% else %}store.get('ti-tab', 'overview'){% endif %});
+  show(initial, false);
 
-  // Feed status (live while syncing)
+  // ── Search: "/" shortcut + recent searches ──
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $('#tiQ').focus(); }
+  });
+  const recent = store.get('ti-recent', []);
+  const cur = "{{ q|escapejs }}";
+  if (cur) { const list = [cur, ...recent.filter(x => x !== cur)].slice(0, 5); store.set('ti-recent', list); }
+  $('#tiRecent').innerHTML = store.get('ti-recent', []).filter(x => x !== cur).slice(0, 4)
+    .map(x => `<a class="ti-chip" href="?q=${encodeURIComponent(x)}" title="Recent search">↺ ${esc(x.length > 28 ? x.slice(0, 28) + '…' : x)}</a>`).join(' ');
+  $('#tiSearch').addEventListener('submit', () => { if (!location.hash) history.replaceState(null, '', '#investigate'); });
+
+  // ── Menus ──
+  $$('.ti-menu [data-menu]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.parentElement.classList.toggle('open'); }));
+  document.addEventListener('click', () => $$('.ti-menu.open').forEach(m => m.classList.remove('open')));
+
+  // ── Dialogs ──
+  function open(id) { const d = document.getElementById(id); d.showModal(); return d; }
+  $$('dialog [data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+  $$('dialog.ti-dlg').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+  $$('[data-open]').forEach(b => b.addEventListener('click', () => open(b.dataset.open)));
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-dismiss],[data-incident],[data-watch],[data-unwatch],[data-restore],[data-copy]');
+    if (!t) return;
+    if (t.hasAttribute('data-copy')) {
+      navigator.clipboard.writeText(t.dataset.copy).then(() => toast('Copied ' + t.dataset.copy, 'success'));
+      return;
+    }
+    if (t.hasAttribute('data-dismiss')) {
+      const d = open('dlgDismiss'), f = d.querySelector('form');
+      f.indicator.value = t.dataset.dismiss;
+      d.querySelector('[data-show-indicator]').textContent = t.dataset.dismiss;
+      const want = t.dataset.demo ? 'test_data' : 'false_positive';
+      f.querySelectorAll('[name=reason]').forEach(r => r.checked = r.value === want);
+      f.days.value = ''; f.note.value = t.dataset.demo ? 'Sample output from the demo scanner' : '';
+    } else if (t.hasAttribute('data-incident')) {
+      const d = open('dlgIncident');
+      d.querySelector('form').indicator.value = t.dataset.incident;
+      d.querySelector('[data-show-indicator]').textContent = t.dataset.incident;
+      d.querySelector('[data-show-detail]').textContent = `${t.dataset.verdict} · ${t.dataset.threat || 'known-bad indicator'} · ${t.dataset.feeds}`;
+    } else if (t.hasAttribute('data-watch')) {
+      const d = open('dlgWatch'), f = d.querySelector('form');
+      f.value.value = t.dataset.watch || ''; f.ioc_type.value = (t.dataset.type === 'cidr' ? '' : t.dataset.type) || '';
+      f.severity.value = t.dataset.severity || 'high'; f.source.value = t.dataset.source || 'manual'; f.description.value = '';
+      setTimeout(() => (f.value.value ? f.description : f.value).focus(), 30);
+    } else if (t.hasAttribute('data-unwatch') || t.hasAttribute('data-restore')) {
+      const d = open('dlgConfirm'), f = d.querySelector('form'), un = t.hasAttribute('data-unwatch');
+      f.action.value = un ? 'remove_watchlist' : 'restore_threat';
+      f.wl_id.value = un ? t.dataset.unwatch : ''; f.id.value = un ? '' : t.dataset.restore;
+      d.querySelector('[data-title]').textContent = un ? 'Remove from watchlist?' : 'Restore this threat?';
+      d.querySelector('[data-text]').textContent = un
+        ? `${t.dataset.label} will no longer be watched. Its sighting history is removed too.`
+        : `${t.dataset.label} will appear in your exposure, stats and reports again.`;
+      const ok = d.querySelector('[data-ok]');
+      ok.textContent = un ? 'Remove' : 'Restore'; ok.className = 'btn btn-sm ' + (un ? 'btn-danger' : 'btn-primary');
+    }
+  });
+
+  // ── Client-side filters (exposure, KEV, watchlist) ──
+  function applyFilters(sel) {
+    const rows = $$(sel);
+    const text = ($$(`[data-filter="${sel}"]`)[0] || {}).value || '';
+    const attrs = $$(`[data-filter-attr="${sel}"]`).filter(s => s.value).map(s => [s.dataset.attr, s.value]);
+    const only = $$(`[data-only="${sel}"]`).filter(c => c.checked).map(c => c.dataset.attr);
+    let shown = 0;
+    rows.forEach(r => {
+      const ok = r.innerText.toLowerCase().includes(text.toLowerCase())
+        && attrs.every(([a, v]) => r.dataset[a] === v) && only.every(a => r.dataset[a]);
+      r.classList.toggle('hidden', !ok); if (ok) shown++;
+    });
+    const none = rows[0] && rows[0].parentElement.querySelector('[data-nomatch]');
+    if (none) none.classList.toggle('hidden', shown > 0);
+  }
+  $$('[data-filter],[data-filter-attr],[data-only]').forEach(el => {
+    const sel = el.dataset.filter || el.dataset.filterAttr || el.dataset.only;
+    el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => applyFilters(sel));
+  });
+
+  // ── Exposure CSV ──
+  $('#tiExpCsv').addEventListener('click', e => {
+    e.preventDefault();
+    const rows = $$('#tiExpList .ti-threat').map(r => r.dataset.csv.split('|'));
+    if (!rows.length) { toast('No threats to export.', 'info'); return; }
+    const head = ['Indicator', 'Type', 'Verdict', 'Score', 'Threat', 'Feeds', 'Where seen'];
+    const csv = [head, ...rows].map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'intelData-exposure.csv'; a.click();
+  });
+
+  // ── Hide key note ──
+  const hide = $('[data-hide-note]');
+  if (hide) { if (store.get('ti-hide-key', false)) $('#tiKeyNote').remove(); else hide.addEventListener('click', () => { store.set('ti-hide-key', true); $('#tiKeyNote').remove(); }); }
+
+  // ── Feed status (live while syncing) ──
   let statusTimer = null, wasRunning = {% if syncing %}true{% else %}false{% endif %};
   function renderStatus(d) {
     let ok = 0;
     d.feeds.forEach(f => {
       if (f.status === 'ok') ok++;
-      const row = document.querySelector(`.ti-feedrow[data-feed="${f.key}"]`);
+      const row = $(`.ti-feed[data-feed="${f.key}"]`);
       if (!row) return;
       const s = row.querySelector('[data-s]');
-      s.className = 'ti-v ' + f.status; s.textContent = f.status === 'running' ? 'syncing…' : f.status.replace('_', ' ');
-      row.querySelector('[data-c]').innerHTML = `${f.total} IOCs<br><span style="color:var(--muted);">${esc(f.last_sync)}</span>`;
+      s.className = 'ti-v ' + f.status;
+      s.textContent = f.status === 'running' ? 'syncing…' : f.status === 'needs_key' ? 'needs key' : f.status;
+      row.querySelector('[data-c]').innerHTML = `<b>${f.total}</b>${esc(f.last_sync)}`;
       row.querySelector('[data-m]').innerHTML = esc(f.about) + (f.error ? ` · <span style="color:var(--red);">${esc(f.error.slice(0, 90))}</span>` : '')
         + (f.status === 'ok' && f.added ? ` · <span style="color:var(--green);">+${f.added} new</span>` : '');
     });
-    document.getElementById('tiFeedsOk').textContent = `${ok}/${d.feeds.length}`;
-    document.getElementById('tiTotal').textContent = d.total;
-    document.getElementById('tiSyncState').textContent = d.running ? 'Syncing… updates live' : '';
-    const btn = document.getElementById('tiSync');
-    btn.disabled = d.running; btn.textContent = d.running ? '⏳ Syncing…' : '↻ Sync feeds now';
-    if (wasRunning && !d.running) { toast('Feeds updated. Reloading to re-check your environment…', 'success'); setTimeout(() => location.reload(), 1500); }
+    $('#tiFeedsOk').textContent = `${ok}/${d.feeds.length}`;
+    $('#tiTotal').textContent = d.total;
+    $('#tiSub').textContent = `${d.total} live indicators · ${ok}/${d.feeds.length} feeds healthy`;
+    const state = d.running ? 'Syncing… updates live' : 'Auto-refresh hourly';
+    $('#tiSyncState').textContent = state; $('#tiSyncState2').textContent = d.running ? state : 'Refreshed hourly · or sync now';
+    $('#tiPulse').classList.toggle('busy', d.running);
+    const btn = $('#tiSync');
+    btn.disabled = d.running; btn.textContent = d.running ? '⏳ Syncing…' : '↻ Sync feeds';
+    if (wasRunning && !d.running) { toast('Feeds updated — re-checking your environment…', 'success'); setTimeout(() => location.reload(), 1500); }
     wasRunning = d.running;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(pollStatus, d.running ? 2000 : 30000);
   }
   function pollStatus() { fetch(STATUS_URL).then(r => r.json()).then(renderStatus).catch(() => { statusTimer = setTimeout(pollStatus, 30000); }); }
-  document.getElementById('tiSync').addEventListener('click', () => {
+  $('#tiSync').addEventListener('click', () => {
     const fd = new FormData(); fd.append('action', 'sync');
     fetch(location.pathname, {method: 'POST', body: fd, headers: {'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest'}})
       .then(r => r.json()).then(d => { toast(d.message, d.ok ? 'info' : 'error'); wasRunning = true; setTimeout(pollStatus, 800); });
   });
   pollStatus();
 
-  // Live activity stream
-  const body = document.getElementById('tiStream');
-  let newest = 0, streamTimer = null;
+  // ── Live activity stream ──
+  const body = $('#tiStream');
+  let newest = 0, limit = 60, started = false;
   function params(extra) {
-    const p = new URLSearchParams({type: document.getElementById('tiFType').value, feed: document.getElementById('tiFFeed').value,
-                                   q: document.getElementById('tiFQ').value, limit: 60});
+    const p = new URLSearchParams({type: $('#tiFType').value, feed: $('#tiFFeed').value, q: $('#tiFQ').value, limit});
     Object.entries(extra || {}).forEach(([k, v]) => p.set(k, v));
     return p;
-  }
-  function watch(value, type, feed) {
-    const f = document.getElementById('tiWatchForm');
-    f.value.value = value; f.ioc_type.value = type === 'cidr' ? '' : type; f.source.value = feed; f.submit();
   }
   function loadStream() {
     fetch(FEED_URL + '?' + params()).then(r => r.json()).then(d => {
       const prev = newest;
       newest = d.rows.length ? d.rows[0].id : 0;
-      if (!d.rows.length) { body.innerHTML = '<tr><td colspan="5"><div class="empty">No indicators match.</div></td></tr>'; }
-      else body.innerHTML = d.rows.map(r => `<tr class="${prev && r.id > prev ? 'ti-new' : ''}">
+      body.innerHTML = d.rows.length ? d.rows.map(r => `<tr class="${prev && r.id > prev ? 'ti-new' : ''}">
         <td><div class="ti-mono">${esc(r.value.length > 70 ? r.value.slice(0, 70) + '…' : r.value)}</div>
-            <div style="font-size:10px;color:var(--muted);text-transform:uppercase;">${esc(r.type)} · <span class="ti-v ${esc(r.severity)}" style="font-size:9px;">${esc(r.severity)}</span> ${r.confidence}%</div></td>
+            <div class="ti-sub" style="text-transform:uppercase;">${esc(r.type)} · <span class="ti-v ${esc(r.severity)}" style="font-size:9px;">${esc(r.severity)}</span></div></td>
         <td style="font-size:12px;">${esc(r.threat)}</td>
-        <td style="font-size:11px;color:var(--muted2);">${esc(r.feed)}</td>
-        <td style="font-size:11px;color:var(--muted);white-space:nowrap;">${esc(r.ago)}</td>
-        <td style="white-space:nowrap;"><a class="ti-act" href="?q=${encodeURIComponent(r.value)}#lookup">Investigate</a>
-          ${CAN_EDIT && r.type !== 'cidr' ? `<button class="ti-act" data-w="${esc(r.value)}" data-t="${esc(r.type)}" data-f="${esc(r.feed)}">Watch</button>` : ''}</td></tr>`).join('');
-      body.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => watch(b.dataset.w, b.dataset.t, b.dataset.f)));
-      document.getElementById('tiStreamFoot').textContent = `Showing the newest ${d.rows.length} of ${d.total} · refreshes every 30 seconds`;
-      document.getElementById('tiNewBar').classList.add('hidden');
+        <td class="ti-sub">${esc(r.feed)}</td>
+        <td style="font-size:12px;">${r.confidence}%</td>
+        <td class="ti-sub" style="white-space:nowrap;">${esc(r.ago)}</td>
+        <td style="white-space:nowrap;text-align:right;"><a class="ti-act" href="?q=${encodeURIComponent(r.value)}">Investigate</a>
+          ${CAN_EDIT && r.type !== 'cidr' ? `<button type="button" class="ti-act" data-watch="${esc(r.value)}" data-type="${esc(r.type)}" data-source="${esc(r.feed)}" data-severity="${esc(['critical','high','medium','low'].includes(r.severity) ? r.severity : 'high')}">＋ Watch</button>` : ''}</td></tr>`).join('')
+        : '<tr><td colspan="6"><div class="ti-empty">No indicators match.</div></td></tr>';
+      $('#tiStreamFoot').textContent = `Showing the newest ${d.rows.length} of ${d.total}` + ($('#tiAuto').checked ? ' · checks for new indicators every 30 seconds' : '');
+      $('#tiMore').classList.toggle('hidden', d.rows.length >= d.total || limit >= 500);
+      $('#tiNewBar').classList.add('hidden');
     }).catch(() => {});
   }
   function checkNew() {
-    if (!newest) return;
+    if (!newest || !$('#tiAuto').checked || document.hidden) return;
     fetch(FEED_URL + '?' + params({after: newest, limit: 10})).then(r => r.json()).then(d => {
-      const bar = document.getElementById('tiNewBar');
-      if (d.newer > 0) { bar.querySelector('span').textContent = d.newer; bar.classList.remove('hidden'); }
+      if (d.newer > 0) { $('#tiNewBar span').textContent = d.newer; $('#tiNewBar').classList.remove('hidden'); }
     }).catch(() => {});
   }
-  document.getElementById('tiNewBar').addEventListener('click', loadStream);
-  ['tiFType', 'tiFFeed'].forEach(id => document.getElementById(id).addEventListener('change', loadStream));
-  let qT; document.getElementById('tiFQ').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(loadStream, 350); });
-  loadStream();
-  streamTimer = setInterval(checkNew, 30000);
+  function startStream() { if (started) return; started = true; loadStream(); setInterval(checkNew, 30000); }
+  $('#tiNewBar').addEventListener('click', loadStream);
+  $('#tiMore').addEventListener('click', () => { limit = Math.min(500, limit + 100); loadStream(); });
+  ['tiFType', 'tiFFeed'].forEach(id => $('#' + id).addEventListener('change', () => { limit = 60; loadStream(); }));
+  let qT; $('#tiFQ').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => { limit = 60; loadStream(); }, 350); });
 
-  // Bulk CSV
-  const csvBtn = document.getElementById('tiBulkCsv');
+  // ── Bulk ──
+  const bt = $('#tiBulkText');
+  const count = () => { const n = bt.value.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean).length; $('#tiBulkCount').textContent = n ? `${Math.min(n, 200)} indicator${n === 1 ? '' : 's'}${n > 200 ? ' (first 200 checked)' : ''}` : ''; };
+  bt.addEventListener('input', count); count();
+  const csvBtn = $('#tiBulkCsv');
   if (csvBtn) csvBtn.addEventListener('click', () => {
-    const rows = [...document.querySelectorAll('#tiBulk tr')].map(tr => [...tr.children].slice(0, 5).map(td => '"' + td.innerText.replace(/"/g, '""').trim() + '"').join(','));
+    const rows = $$('#tiBulk tr').map(tr => [...tr.children].slice(0, 5).map(td => '"' + td.innerText.replace(/"/g, '""').trim() + '"').join(','));
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([rows.join('\n')], {type: 'text/csv'}));
-    a.download = 'intelData-bulk-check.csv'; a.click();
+    a.href = URL.createObjectURL(new Blob([rows.join('\n')], {type: 'text/csv'})); a.download = 'intelData-bulk-check.csv'; a.click();
   });
 })();
 </script>
