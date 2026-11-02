@@ -68,6 +68,7 @@ def agents_view(request):
         "enroll":  enroll,
         "membership": m,
         "wazuh_configured": is_wazuh_configured(),
+        "can_remove": m.role in ("tenant_admin", "soc_manager"),
     })
 
 
@@ -81,9 +82,46 @@ def agent_detail_view(request, agent_id):
         agent  = get_agent_detail(tenant, agent_id)
         alerts = [a for a in get_alerts(tenant, limit=10)
                   if str(a.get("agent", {}).get("id")) == str(agent_id)]
-        return render(request, "intergration/agent_detail.html", {"agent": agent, "alerts": alerts})
+        m = _membership(request)
+        return render(request, "intergration/agent_detail.html", {
+            "agent": agent, "alerts": alerts,
+            "can_remove": bool(m) and m.role in ("tenant_admin", "soc_manager")})
     except PermissionError:
         return JsonResponse({"error": "Agent not found."}, status=404)
+
+
+@login_required
+def remove_agent_view(request, agent_id):
+    """POST: remove an agent from Wazuh and from IntelData (patch data). Alert history is kept."""
+    from django.contrib import messages
+    from django.shortcuts import redirect
+    from soc.models import AuditLog, PatchStatus
+    from .wazuh.agents import remove_agent
+
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    m = _membership(request)
+    if not m:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+    if m.role not in ("tenant_admin", "soc_manager"):
+        messages.error(request, "Only tenant admins and SOC managers can remove agents.")
+        return redirect("wazuh-agents")
+    try:
+        name = remove_agent(m.tenant, agent_id)
+    except PermissionError as exc:
+        messages.error(request, str(exc))
+        return redirect("wazuh-agents")
+    except Exception as exc:
+        messages.error(request, f"Could not remove the agent: {exc}")
+        return redirect("wazuh-agents")
+    PatchStatus.objects.filter(tenant=m.tenant, agent_id=str(agent_id)).delete()
+    AuditLog.objects.create(tenant=m.tenant, user=request.user, action="agent_remove",
+                            detail=f"Removed agent {agent_id} ({name}) from Wazuh",
+                            ip_address=request.META.get("REMOTE_ADDR"))
+    messages.success(request, f"Agent {name} was removed. Uninstall the Wazuh agent on that machine too, "
+                              f"or it will keep trying to connect.")
+    return redirect("wazuh-agents")
 
 
 @login_required

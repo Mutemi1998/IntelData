@@ -33,6 +33,16 @@
 .tr-sev.running,.tr-sev.pending{background:rgba(59,130,246,.1);color:var(--accent);}
 .tr-row{cursor:pointer;}
 .tr-detail td{background:var(--s2);padding:8px 16px 12px!important;}
+.tr-check{position:absolute;top:8px;left:8px;width:16px;height:16px;border-radius:4px;border:2px solid var(--border2);background:var(--s3);}
+.tr-card.sel .tr-check{background:var(--accent);border-color:var(--accent);}
+.tr-card.sel .tr-check::after{content:"✓";color:#04121a;font-size:11px;font-weight:800;display:block;text-align:center;line-height:12px;}
+.tr-card .tr-icon{margin-left:20px;}
+.tr-links a{font-size:11px;margin-left:10px;cursor:pointer;}
+.tr-dlbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.tr-dlbar select{width:auto;padding:5px 8px;font-size:12px;}
+.tr-cb{width:15px!important;height:15px;cursor:pointer;accent-color:var(--accent);}
+.tr-dl{background:none;border:1px solid var(--border2);color:var(--muted2);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:12px;}
+.tr-dl:hover{color:var(--accent);border-color:var(--accent);}
 </style>
 
 {{ runner_tools|json_script:"runner-tools-data" }}
@@ -50,8 +60,11 @@
     <input type="hidden" name="tool" id="trTool">
 
     <div style="display:flex;justify-content:space-between;align-items:center;">
-      <div class="tr-step">Step 1 — Choose a tool</div>
-      {% if runner_can_manage %}<a href="{% url 'settings' %}?tab=tools" style="font-size:11px;">⚙ Manage tools</a>{% endif %}
+      <div class="tr-step">Step 1 — Choose one or more tools</div>
+      <div class="tr-links">
+        <a id="trAll">Select all ready</a><a id="trNone">Clear</a>
+        {% if runner_can_manage %}<a href="{% url 'settings' %}?tab=tools">⚙ Manage tools</a>{% endif %}
+      </div>
     </div>
     <div id="trGrid"></div>
 
@@ -77,7 +90,7 @@
           placeholder="https://example.com  or  10.0.0.5  or  example.com">
         <div id="trHint" style="font-size:10px;color:var(--muted);margin-top:4px;"></div>
       </div>
-      <button type="submit" class="btn btn-primary" id="trLaunch" {% if not runner_can_run %}disabled title="Your role cannot run scans"{% endif %}>▶ Run</button>
+      <button type="submit" class="btn btn-primary" id="trLaunch" style="white-space:nowrap;" {% if not runner_can_run %}disabled title="Your role cannot run scans"{% endif %}>▶ Run</button>
     </div>
 
     <details class="tr-cmd" id="trCmdBox">
@@ -102,12 +115,20 @@
 <div class="panel" id="scan-history">
   <div class="panel-head">
     <span class="panel-title">Run History</span>
-    <span style="font-size:11px;color:var(--muted);">Click a row for the command and raw output</span>
+    <div class="tr-dlbar">
+      <span style="font-size:11px;color:var(--muted);">Click a row for details ·</span>
+      <select id="trFmt" title="Download format">
+        <option value="csv">CSV</option><option value="xlsx">Excel</option><option value="pdf">PDF</option>
+        <option value="json">JSON</option><option value="txt">Raw output (.txt)</option>
+      </select>
+      <button type="button" class="btn btn-outline btn-sm" id="trDlSel" disabled>⬇ Download selected</button>
+      <a href="{% url 'reports' %}" style="font-size:11px;">Full reports →</a>
+    </div>
   </div>
   <div class="tbl-wrap">
     <table>
-      <thead><tr><th>Tool</th><th>Target</th><th>Status</th><th>Crit</th><th>High</th><th>Med</th><th>Low</th><th>Total</th><th>When</th><th>By</th></tr></thead>
-      <tbody id="trHistory"><tr><td colspan="10"><div class="empty">Loading…</div></td></tr></tbody>
+      <thead><tr><th style="width:28px;"><input type="checkbox" class="tr-cb" id="trCbAll" title="Select all"></th><th>Tool</th><th>Target</th><th>Status</th><th>Crit</th><th>High</th><th>Med</th><th>Low</th><th>Total</th><th>When</th><th>By</th><th></th></tr></thead>
+      <tbody id="trHistory"><tr><td colspan="12"><div class="empty">Loading…</div></td></tr></tbody>
     </table>
   </div>
 </div>
@@ -121,11 +142,15 @@
   const STATUS_URL = "{% url 'api_scan_status' %}?page=" + encodeURIComponent(PAGE);
   const RUN_URL = "{% url 'api_tool_run' %}";
   const PREVIEW_URL = "{% url 'api_tool_preview' %}";
+  const EXPORT_URL = "{% url 'api_scans_export' %}";
+  const CAN_RUN = {% if runner_can_run %}true{% else %}false{% endif %};
   const esc = s => { const d=document.createElement('div'); d.textContent = s==null?'':String(s); return d.innerHTML; };
   const form = document.getElementById('trForm');
   const body = document.getElementById('trHistory');
   const open = new Set();
-  let current = null, pollTimer = null;
+  const selected = new Set();   // tools to run
+  const checked = new Set();    // history rows to download
+  let current = null, pollTimer = null, lastIds = [];
 
   if (form) {
     const grid = document.getElementById('trGrid');
@@ -136,6 +161,7 @@
       html += '<div class="tr-grid">';
       for (const t of tools.filter(x => x.category === c)) {
         html += `<div class="tr-card ${t.available ? '' : 'off'}" data-key="${esc(t.key)}" title="${esc(t.hint)}">
+          <span class="tr-check"></span>
           <span class="tr-badge ${t.available ? 'ok' : 'no'}">${t.available ? '✓ Ready' : 'Setup'}</span>
           <span class="tr-icon">${esc(t.icon)}</span>
           <div class="tr-name">${esc(t.name)}</div>
@@ -146,7 +172,9 @@
       html += '</div>';
     }
     grid.innerHTML = html;
-    grid.querySelectorAll('.tr-card:not(.off)').forEach(c => c.addEventListener('click', () => select(c.dataset.key)));
+    grid.querySelectorAll('.tr-card:not(.off)').forEach(c => c.addEventListener('click', () => toggle(c.dataset.key)));
+    document.getElementById('trAll').addEventListener('click', () => { tools.filter(t => t.available).forEach(t => selected.add(t.key)); refresh(); });
+    document.getElementById('trNone').addEventListener('click', () => { selected.clear(); refresh(); });
 
     document.getElementById('trPh').innerHTML = PLACEHOLDERS.map(p => `<span class="tr-ph" data-p="${p}">{${p}}</span>`).join('');
     document.querySelectorAll('.tr-ph').forEach(el => el.addEventListener('click', () => {
@@ -166,33 +194,83 @@
         .catch(() => { out.style.display=''; out.textContent = 'Preview failed.'; });
     });
 
-    form.addEventListener('submit', e => {
+    form.addEventListener('submit', async e => {
       e.preventDefault();
+      if (!selected.size) { toast('Choose at least one tool.', 'error'); return; }
       const btn = document.getElementById('trLaunch');
       btn.disabled = true;
-      const fd = new FormData(form);
-      fetch(RUN_URL, {method:'POST', body: fd, headers:{'X-CSRFToken': fd.get('csrfmiddlewaretoken'), 'X-Requested-With':'XMLHttpRequest'}})
-        .then(r => r.json()).then(d => { toast(d.message || 'Started.', d.level || (d.ok ? 'info' : 'error')); if (d.ok) { open.add(d.scan_id); poll(); } })
-        .catch(() => toast('Could not start the tool.', 'error'))
-        .finally(() => { btn.disabled = {% if runner_can_run %}false{% else %}true{% endif %}; });
+      const keys = [...selected];
+      let started = 0;
+      const errors = [];
+      for (const key of keys) {
+        const fd = new FormData(form);
+        fd.set('tool', key);
+        if (keys.length > 1) fd.delete('command');  // per-run command edits apply to a single tool only
+        try {
+          const r = await fetch(RUN_URL, {method:'POST', body: fd, headers:{'X-CSRFToken': fd.get('csrfmiddlewaretoken'), 'X-Requested-With':'XMLHttpRequest'}});
+          const d = await r.json();
+          if (d.ok) { started++; if (keys.length === 1) open.add(d.scan_id); }
+          else errors.push(`${toolName(key)}: ${d.message || 'failed'}`);
+        } catch (_) { errors.push(`${toolName(key)}: could not start`); }
+      }
+      if (started) toast(keys.length === 1 && !errors.length ? `${toolName(keys[0])} started. Results update below.`
+                         : `Started ${started} of ${keys.length} tools. Results update below as each finishes.`, 'info');
+      errors.forEach(m => toast(m, 'error'));
+      poll();
+      btn.disabled = !CAN_RUN;
     });
 
     const first = tools.find(t => t.available) || tools[0];
-    if (first) select(first.key);
+    if (first) toggle(first.key);
   }
 
-  function select(key) {
-    current = tools.find(t => t.key === key);
-    if (!current) return;
-    document.getElementById('trTool').value = key;
-    document.querySelectorAll('.tr-card').forEach(c => c.classList.toggle('sel', c.dataset.key === key));
-    document.querySelectorAll('#trOpts [data-uses]').forEach(el => el.style.display = current.uses.includes(el.dataset.uses) ? '' : 'none');
-    document.getElementById('trHint').textContent = current.target_hint || '';
-    document.getElementById('trCommand').value = current.command || '';
-    document.getElementById('trImage').textContent = current.image || '(API tool)';
-    document.getElementById('trCmdBox').style.display = current.runner === 'docker' ? '' : 'none';
+  function toolName(key) { const t = tools.find(x => x.key === key); return t ? t.name : key; }
+
+  function toggle(key) {
+    selected.has(key) ? selected.delete(key) : selected.add(key);
+    refresh();
+  }
+
+  function refresh() {
+    const sel = tools.filter(t => selected.has(t.key));
+    current = sel.length === 1 ? sel[0] : null;
+    document.getElementById('trTool').value = current ? current.key : '';
+    document.querySelectorAll('.tr-card').forEach(c => c.classList.toggle('sel', selected.has(c.dataset.key)));
+    const uses = new Set(sel.flatMap(t => t.uses));
+    document.querySelectorAll('#trOpts [data-uses]').forEach(el => el.style.display = uses.has(el.dataset.uses) ? '' : 'none');
+    document.getElementById('trHint').textContent = current ? (current.target_hint || '')
+      : sel.length ? `${sel.length} tools selected — each runs against this target in its own container.` : 'Select at least one tool.';
+    const btn = document.getElementById('trLaunch');
+    btn.textContent = sel.length > 1 ? `▶ Run ${sel.length} tools` : '▶ Run';
+    btn.disabled = !CAN_RUN || !sel.length;
+    const box = document.getElementById('trCmdBox');
+    box.style.display = current && current.runner === 'docker' ? '' : 'none';
+    if (current) {
+      document.getElementById('trCommand').value = current.command || '';
+      document.getElementById('trImage').textContent = current.image || '(API tool)';
+    }
     document.getElementById('trPreviewOut').style.display = 'none';
   }
+
+  function download(ids) {
+    if (!ids.length) return;
+    const fmt = document.getElementById('trFmt').value;
+    window.location = `${EXPORT_URL}?fmt=${encodeURIComponent(fmt)}&ids=${ids.join(',')}`;
+  }
+  function syncDl() {
+    for (const id of [...checked]) if (!lastIds.includes(id)) checked.delete(id);
+    const b = document.getElementById('trDlSel');
+    b.disabled = !checked.size;
+    b.textContent = checked.size ? `⬇ Download selected (${checked.size})` : '⬇ Download selected';
+    const all = document.getElementById('trCbAll');
+    all.checked = lastIds.length > 0 && lastIds.every(id => checked.has(id));
+  }
+  document.getElementById('trDlSel').addEventListener('click', () => download([...checked]));
+  document.getElementById('trCbAll').addEventListener('change', e => {
+    lastIds.forEach(id => e.target.checked ? checked.add(id) : checked.delete(id));
+    body.querySelectorAll('.tr-cb').forEach(cb => cb.checked = e.target.checked);
+    syncDl();
+  });
 
   function toast(msg, level) {
     const page = document.querySelector('.page') || document.body;
@@ -204,20 +282,24 @@
   }
 
   function render(scans) {
-    if (!scans.length) { body.innerHTML = '<tr><td colspan="10"><div class="empty">No runs yet.</div></td></tr>'; return; }
+    lastIds = scans.map(s => s.id);
+    if (!scans.length) { body.innerHTML = '<tr><td colspan="12"><div class="empty">No runs yet.</div></td></tr>'; syncDl(); return; }
     let h = '';
     for (const s of scans) {
+      const busy = s.status === 'running' || s.status === 'pending';
       h += `<tr class="tr-row" data-id="${s.id}">
+        <td><input type="checkbox" class="tr-cb" data-id="${s.id}" ${checked.has(s.id) ? 'checked' : ''}></td>
         <td>${esc(s.icon)} ${esc(s.tool_display)}</td>
         <td style="font-family:monospace;font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(s.target)}">${esc(s.target)}</td>
         <td><span class="tr-sev ${esc(s.status)}">${esc(s.status_display)}</span></td>
         <td>${s.critical}</td><td>${s.high}</td><td>${s.medium}</td><td>${s.low}</td>
         <td style="font-weight:700;">${s.total}</td>
         <td style="font-size:11px;color:var(--muted);">${esc(s.when)}</td>
-        <td style="font-size:11px;color:var(--muted);">${esc(s.by)}</td></tr>`;
+        <td style="font-size:11px;color:var(--muted);">${esc(s.by)}</td>
+        <td>${busy ? '' : `<button type="button" class="tr-dl" data-id="${s.id}" title="Download this run">⬇</button>`}</td></tr>`;
       const running = s.status === 'running' || s.status === 'pending';
       if (running) {
-        h += `<tr class="tr-detail"><td colspan="10" style="font-size:11px;color:var(--accent);">⏳ Running in an on-demand container… updates automatically.</td></tr>`;
+        h += `<tr class="tr-detail"><td colspan="12" style="font-size:11px;color:var(--accent);">⏳ Running in an on-demand container… updates automatically.</td></tr>`;
       }
       if (open.has(s.id) || (!running && s.status === 'failed')) {
         let d = '';
@@ -233,10 +315,16 @@
           if (s.command) d += `<div style="font-size:10px;font-weight:700;color:var(--muted);margin-top:8px;">COMMAND</div><pre class="tr-pre">${esc(s.command)}</pre>`;
           if (s.output) d += `<div style="font-size:10px;font-weight:700;color:var(--muted);margin-top:8px;">RAW OUTPUT (tail)</div><pre class="tr-pre">${esc(s.output)}</pre>`;
         }
-        if (d) h += `<tr class="tr-detail"><td colspan="10">${d}</td></tr>`;
+        if (d) h += `<tr class="tr-detail"><td colspan="12">${d}</td></tr>`;
       }
     }
     body.innerHTML = h;
+    body.querySelectorAll('.tr-cb').forEach(cb => {
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', () => { const id = +cb.dataset.id; cb.checked ? checked.add(id) : checked.delete(id); syncDl(); });
+    });
+    body.querySelectorAll('.tr-dl').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); download([+b.dataset.id]); }));
+    syncDl();
     body.querySelectorAll('.tr-row').forEach(r => r.addEventListener('click', () => {
       const id = +r.dataset.id; open.has(id) ? open.delete(id) : open.add(id); poll();
     }));

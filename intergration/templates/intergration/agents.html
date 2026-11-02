@@ -15,11 +15,15 @@
       <div class="topbar-sub">Wazuh agents enrolled in your organisation</div>
     </div>
     <div class="topbar-right">
+      {% if wazuh_dashboard_url %}<a href="{{ wazuh_dashboard_url }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Wazuh dashboard ↗</a>{% endif %}
       <a href="{% url 'wazuh-enroll' %}" class="btn btn-primary btn-sm">+ Enroll an agent</a>
     </div>
   </div>
 
   <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
     {% if not wazuh_configured %}
     <div class="alert-msg info">
       <strong>Wazuh isn't connected yet.</strong> The platform runs fully without it — an
@@ -40,7 +44,7 @@
       <div class="panel-head"><span class="panel-title">Agents</span></div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>ID</th><th>Name</th><th>IP</th><th>OS</th><th>Status</th><th>Last seen</th></tr></thead>
+          <thead><tr><th>ID</th><th>Name</th><th>IP</th><th>OS</th><th>Status</th><th>Last seen</th><th></th></tr></thead>
           <tbody>
             {% for a in agents %}
             <tr>
@@ -50,9 +54,18 @@
               <td style="font-size:12px;color:var(--muted);">{{ a.os.platform|default:"" }} {{ a.os.version|default:"" }}</td>
               <td>{% if a.status == 'active' %}<span class="badge badge-green">Active</span>{% else %}<span class="badge badge-amber">{{ a.status|default:"unknown" }}</span>{% endif %}</td>
               <td style="font-size:12px;color:var(--muted);">{{ a.lastKeepAlive|default:"—" }}</td>
+              <td style="white-space:nowrap;text-align:right;">
+                {% if wazuh_dashboard_url %}<a href="{{ wazuh_dashboard_url }}/app/endpoints-summary#/agents?tab=welcome&agent={{ a.id }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" title="Open in Wazuh dashboard">↗</a>{% endif %}
+                {% if can_remove %}
+                <form method="post" action="{% url 'wazuh-agent-remove' a.id %}" style="display:inline;"
+                      onsubmit="return confirm('Remove agent {{ a.name|escapejs }} ({{ a.id }}) from Wazuh and IntelData?\n\nIts alert history is kept. Uninstall the agent on the machine afterwards.');">
+                  {% csrf_token %}<button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                </form>
+                {% endif %}
+              </td>
             </tr>
             {% empty %}
-            <tr><td colspan="6"><div class="empty">No agents enrolled yet. {% if wazuh_configured %}Use “Enroll an agent”.{% else %}Connect Wazuh to begin monitoring endpoints.{% endif %}</div></td></tr>
+            <tr><td colspan="7"><div class="empty">No agents enrolled yet. {% if wazuh_configured %}Use “Enroll an agent”.{% else %}Connect Wazuh to begin monitoring endpoints.{% endif %}</div></td></tr>
             {% endfor %}
           </tbody>
         </table>

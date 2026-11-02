@@ -16,3 +16,7 @@ gunicorn==23.0.0
 # ── Background tasks (optional; app runs fine if broker is absent) ───────
 celery==5.4.0
 redis==5.2.0
+
+# ── Reports (Excel / PDF export) ─────────────────────────────────────────
+openpyxl==3.1.5
+reportlab==5.1.0

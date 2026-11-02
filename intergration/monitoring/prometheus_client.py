@@ -63,11 +63,55 @@ class PrometheusClient:
         return self.get_metric("up")
 
     def get_health_summary(self) -> dict:
+        """Scrape targets, firing alerts and per-host CPU/memory/disk, shaped for display."""
+        from datetime import datetime, timezone as tz
+
         targets = self.get_targets()
         active = targets.get("data", {}).get("activeTargets", [])
-        up = sum(1 for t in active if t.get("health") == "up")
-        down = sum(1 for t in active if t.get("health") != "up")
-        return {"total": len(active), "up": up, "down": down, "targets": active[:20]}
+        now = datetime.now(tz.utc)
+        rows = []
+        for t in active[:50]:
+            labels = t.get("labels", {})
+            ago = ""
+            try:
+                # e.g. 2026-11-02T16:08:13.724693454Z — drop the nanoseconds.
+                stamp = t.get("lastScrape", "").split(".")[0].rstrip("Z")
+                last = datetime.fromisoformat(stamp).replace(tzinfo=tz.utc)
+                secs = int((now - last).total_seconds())
+                ago = f"{secs}s ago" if secs < 120 else f"{secs // 60}m ago"
+            except Exception:
+                pass
+            rows.append({
+                "job": labels.get("job", t.get("scrapePool", "")),
+                "instance": labels.get("instance", ""),
+                "health": t.get("health", "unknown"),
+                "last_scrape": ago,
+                "duration_ms": round((t.get("lastScrapeDuration") or 0) * 1000),
+                "interval": t.get("scrapeInterval", ""),
+                "error": t.get("lastError", ""),
+            })
+        up = sum(1 for r in rows if r["health"] == "up")
+
+        try:
+            alerts = [{"name": a.get("labels", {}).get("alertname", "alert"),
+                       "severity": a.get("labels", {}).get("severity", ""),
+                       "instance": a.get("labels", {}).get("instance", ""),
+                       "summary": (a.get("annotations", {}) or {}).get("summary", "")}
+                      for a in self.get_alerts() if a.get("state") == "firing"]
+        except Exception:
+            alerts = []
+
+        hosts = {}
+        for key, fn in (("cpu", self.cpu_usage), ("mem", self.memory_usage), ("disk", self.disk_usage)):
+            try:
+                for series in fn():
+                    inst = series.get("metric", {}).get("instance", "host")
+                    hosts.setdefault(inst, {"instance": inst})[key] = round(float(series["value"][1]), 1)
+            except Exception:
+                continue
+
+        return {"total": len(rows), "up": up, "down": len(rows) - up, "targets": rows,
+                "alerts": alerts, "alert_count": len(alerts), "hosts": list(hosts.values())}
 
 
 def get_prometheus_client():

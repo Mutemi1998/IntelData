@@ -5,6 +5,22 @@
 <style>
 {% include "soc/css/soc_vars.css" %}
 {% include "soc/css/layout.css" %}
+.rp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-bottom:18px;}
+.rp-card{background:var(--s2);border:2px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer;transition:border-color .15s;}
+.rp-card:hover{border-color:var(--border2);}
+.rp-card.sel{border-color:var(--accent);background:rgba(34,211,238,.06);}
+.rp-card input{display:none;}
+.rp-name{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.rp-desc{font-size:11px;color:var(--muted);line-height:1.5;}
+.rp-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px;}
+.rp-filters label.lbl{display:block;font-size:11px;color:var(--muted2);margin-bottom:4px;}
+.rp-sev{display:flex;flex-wrap:wrap;gap:6px;}
+.rp-sev label{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted2);background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:5px 8px;cursor:pointer;}
+.rp-sev input{width:auto;}
+.rp-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.rp-dl{display:flex;gap:4px;flex-wrap:wrap;}
+.rp-dl a{font-size:11px;padding:3px 8px;}
+.hidden{display:none!important;}
 </style>
 <div class="app">
 {% include "soc/partials/sidebar.html" %}
@@ -12,20 +28,7 @@
   <div class="topbar">
     <div>
       <div class="topbar-title">Reports</div>
-      <div class="topbar-sub">Generate and view security reports</div>
-    </div>
-    <div class="topbar-right">
-      <form method="post" style="display:inline;">{% csrf_token %}
-        <input type="hidden" name="action" value="generate">
-        <select name="report_type" style="width:160px;margin-right:8px;">
-          <option value="weekly">Weekly Summary</option>
-          <option value="monthly">Monthly Report</option>
-          <option value="incident">Incident Report</option>
-          <option value="vuln">Vulnerability Report</option>
-          <option value="compliance">Compliance Report</option>
-        </select>
-        <button type="submit" class="btn btn-primary btn-sm">Generate</button>
-      </form>
+      <div class="topbar-sub">Build, download and schedule security reports</div>
     </div>
   </div>
 
@@ -35,34 +38,142 @@
     {% endfor %}{% endif %}
 
     <div class="stat-grid">
-      <div class="stat-card"><div class="stat-label">Reports Generated</div><div class="stat-num">{{ total_reports|default:"0" }}</div></div>
-      <div class="stat-card green"><div class="stat-label">This Month</div><div class="stat-num">{{ this_month_count|default:"0" }}</div></div>
-      <div class="stat-card"><div class="stat-label">Scheduled</div><div class="stat-num">{{ scheduled_count|default:"0" }}</div></div>
-      <div class="stat-card"><div class="stat-label">Shared</div><div class="stat-num">{{ shared_count|default:"0" }}</div></div>
+      <div class="stat-card"><div class="stat-label">Reports Generated</div><div class="stat-num">{{ total_reports }}</div></div>
+      <div class="stat-card green"><div class="stat-label">This Month</div><div class="stat-num">{{ this_month_count }}</div></div>
+      <div class="stat-card"><div class="stat-label">Active Schedules</div><div class="stat-num">{{ scheduled_count }}</div></div>
+      <div class="stat-card"><div class="stat-label">Report Types</div><div class="stat-num">{{ catalog|length }}</div></div>
     </div>
 
     <div class="panel">
-      <div class="panel-head"><span class="panel-title">Report History</span></div>
+      <div class="panel-head"><span class="panel-title">Build a report</span></div>
+      <div class="panel-body">
+        <form id="rpForm" method="get" action="{% url 'report_generate' %}">
+          <input type="hidden" name="fmt" id="rpFmt" value="html">
+          <div class="stat-label" style="margin-bottom:8px;">1 · Choose a report</div>
+          <div class="rp-grid">
+            {% for r in catalog %}
+            <label class="rp-card {% if forloop.first %}sel{% endif %}" data-filters="{{ r.filters|join:',' }}" data-statuses="{{ r.statuses|join:',' }}">
+              <input type="radio" name="report" value="{{ r.key }}" {% if forloop.first %}checked{% endif %}>
+              <div class="rp-name">{{ r.title }}</div>
+              <div class="rp-desc">{{ r.description }}</div>
+            </label>
+            {% endfor %}
+          </div>
+
+          <div class="stat-label" style="margin-bottom:8px;">2 · Filters</div>
+          <div class="rp-filters">
+            <div data-f="period"><label class="lbl">Period</label>
+              <select name="period" id="rpPeriod">
+                {% for v, l in periods %}<option value="{{ v }}" {% if v == "30" %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select></div>
+            <div data-f="period" class="rp-custom hidden"><label class="lbl">From</label><input type="date" name="start"></div>
+            <div data-f="period" class="rp-custom hidden"><label class="lbl">To</label><input type="date" name="end"></div>
+            <div data-f="status"><label class="lbl">Status</label><select name="status" id="rpStatus"><option value="">Any</option></select></div>
+            <div data-f="tool"><label class="lbl">Tool</label>
+              <select name="tool"><option value="">Any tool</option>
+                {% for k, n in tools %}<option value="{{ k }}">{{ n }}</option>{% endfor %}
+              </select></div>
+            <div data-f="q"><label class="lbl">Search</label><input type="text" name="q" placeholder="host, title, domain…" maxlength="100"></div>
+            <div data-f="severity" style="grid-column:1/-1;"><label class="lbl">Severity (none = all)</label>
+              <div class="rp-sev">
+                {% for s in severities %}<label><input type="checkbox" name="severity" value="{{ s }}"> {{ s|title }}</label>{% endfor %}
+              </div></div>
+            <div data-f="include_raw"><label class="lbl">&nbsp;</label>
+              <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted2);">
+                <input type="checkbox" name="include_raw" value="1" style="width:auto;"> Include raw tool output</label></div>
+          </div>
+
+          <div class="stat-label" style="margin-bottom:8px;">3 · Get it</div>
+          <div class="rp-actions">
+            <button type="submit" class="btn btn-primary btn-sm" data-fmt="html" formtarget="_blank">👁 View</button>
+            {% for k, label in formats.items %}{% if k != "html" %}
+            <button type="submit" class="btn btn-outline btn-sm" data-fmt="{{ k }}">⬇ {{ label }}</button>
+            {% endif %}{% endfor %}
+            <span style="font-size:11px;color:var(--muted);">Every report is saved to the history below.</span>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% if can_schedule %}
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">Scheduled email reports</span></div>
+      <div class="panel-body">
+        <form method="post" class="rp-filters" style="align-items:end;">{% csrf_token %}
+          <input type="hidden" name="action" value="schedule_add">
+          <div><label class="lbl" style="font-size:11px;color:var(--muted2);">Report</label>
+            <select name="report_key">{% for r in catalog %}<option value="{{ r.key }}">{{ r.title }}</option>{% endfor %}</select></div>
+          <div><label style="font-size:11px;color:var(--muted2);">How often</label>
+            <select name="frequency">{% for v, l in freq_choices %}<option value="{{ v }}" {% if v == "weekly" %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+          <div><label style="font-size:11px;color:var(--muted2);">Covering</label>
+            <select name="period">
+              {% for v, l in periods %}{% if v != "custom" %}<option value="{{ v }}" {% if v == "7" %}selected{% endif %}>{{ l }}</option>{% endif %}{% endfor %}
+            </select></div>
+          <div><label style="font-size:11px;color:var(--muted2);">Format</label>
+            <select name="fmt">{% for v, l in sched_formats %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+          <div style="grid-column:span 2;"><label style="font-size:11px;color:var(--muted2);">Email to (comma-separated)</label>
+            <input type="text" name="recipients" placeholder="ciso@company.com, soc@company.com" required></div>
+          <div><button type="submit" class="btn btn-primary btn-sm">+ Add schedule</button></div>
+        </form>
+      </div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>Report</th><th>Type</th><th>Period</th><th>Generated By</th><th>Created</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Report</th><th>Frequency</th><th>Format</th><th>Recipients</th><th>Next send</th><th>Last sent</th><th></th></tr></thead>
           <tbody>
-            {% for report in reports %}
+            {% for s in schedules %}
             <tr>
-              <td>
-                <div style="font-weight:500;font-size:13px;">{{ report.title }}</div>
-                {% if report.description %}<div style="font-size:11px;color:var(--muted);">{{ report.description|truncatechars:60 }}</div>{% endif %}
-              </td>
-              <td><span class="badge badge-blue">{{ report.report_type|title }}</span></td>
-              <td style="font-size:12px;color:var(--muted2);">{{ report.period_start|date:"d M" }} – {{ report.period_end|date:"d M Y" }}</td>
-              <td style="font-size:12px;">{{ report.generated_by.get_full_name|default:report.generated_by.username }}</td>
-              <td style="font-size:12px;color:var(--muted);">{{ report.created_at|date:"d M Y H:i" }}</td>
-              <td>
-                {% if report.file_url %}<a href="{{ report.file_url }}" class="btn btn-outline btn-sm" target="_blank">Download</a>{% endif %}
+              <td style="font-size:13px;">{% for r in catalog %}{% if r.key == s.report_key %}{{ r.title }}{% endif %}{% endfor %}
+                {% if not s.enabled %}<span class="badge badge-muted">Paused</span>{% endif %}</td>
+              <td style="font-size:12px;">{{ s.get_frequency_display }}</td>
+              <td style="font-size:12px;">{{ s.get_fmt_display }}</td>
+              <td style="font-size:12px;color:var(--muted2);">{{ s.recipients }}</td>
+              <td style="font-size:12px;">{% if s.enabled %}{{ s.next_run|date:"d M Y H:i" }}{% else %}—{% endif %}</td>
+              <td style="font-size:12px;color:var(--muted);">{{ s.last_run|date:"d M Y H:i"|default:"Never" }}
+                {% if s.last_error %}<div style="color:var(--red);font-size:11px;">{{ s.last_error }}</div>{% endif %}</td>
+              <td style="white-space:nowrap;">
+                <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="id" value="{{ s.pk }}">
+                  <button name="action" value="schedule_send" class="btn btn-outline btn-sm" title="Send now">Send now</button>
+                  <button name="action" value="schedule_toggle" class="btn btn-outline btn-sm">{% if s.enabled %}Pause{% else %}Resume{% endif %}</button>
+                  <button name="action" value="schedule_delete" class="btn btn-danger btn-sm" onclick="return confirm('Remove this schedule?')">✕</button>
+                </form>
               </td>
             </tr>
             {% empty %}
-            <tr><td colspan="6"><div class="empty">No reports generated yet. Use the Generate button above.</div></td></tr>
+            <tr><td colspan="7"><div class="empty">No scheduled reports yet.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">Report history</span>
+        <span style="font-size:11px;color:var(--muted);">Downloads are the saved copy, exactly as generated</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Report</th><th>Period</th><th>Rows</th><th>By</th><th>Created</th><th>Download</th><th></th></tr></thead>
+          <tbody>
+            {% for h in history %}
+            <tr>
+              <td style="font-size:13px;font-weight:500;">{{ h.title }}{% if h.scheduled %} <span class="badge badge-purple">Scheduled</span>{% endif %}</td>
+              <td style="font-size:12px;color:var(--muted2);">{{ h.params.period|default:"—" }}{% if h.params.period and h.params.period != "0" and h.params.period != "custom" %} days{% endif %}
+                {% if h.params.severity %}· {{ h.params.severity|join:", " }}{% endif %}</td>
+              <td style="font-size:12px;">{{ h.row_count }}</td>
+              <td style="font-size:12px;">{{ h.created_by.username|default:"system" }}</td>
+              <td style="font-size:12px;color:var(--muted);">{{ h.created_at|date:"d M Y H:i" }}</td>
+              <td><div class="rp-dl">
+                <a class="btn btn-outline btn-sm" href="{% url 'report_download' h.pk 'html' %}" target="_blank">View</a>
+                <a class="btn btn-outline btn-sm" href="{% url 'report_download' h.pk 'pdf' %}">PDF</a>
+                <a class="btn btn-outline btn-sm" href="{% url 'report_download' h.pk 'xlsx' %}">Excel</a>
+                <a class="btn btn-outline btn-sm" href="{% url 'report_download' h.pk 'csv' %}">CSV</a>
+                <a class="btn btn-outline btn-sm" href="{% url 'report_download' h.pk 'json' %}">JSON</a>
+              </div></td>
+              <td><form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="id" value="{{ h.pk }}">
+                <button name="action" value="history_delete" class="btn btn-danger btn-sm" onclick="return confirm('Delete this saved report?')">✕</button></form></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7"><div class="empty">No reports yet. Build one above.</div></td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -71,4 +182,32 @@
   </div>
 </div>
 </div>
+<script>
+(function () {
+  const form = document.getElementById('rpForm');
+  const cards = form.querySelectorAll('.rp-card');
+  const period = document.getElementById('rpPeriod');
+  const status = document.getElementById('rpStatus');
+  function apply() {
+    const card = form.querySelector('.rp-card input:checked').closest('.rp-card');
+    cards.forEach(c => c.classList.toggle('sel', c === card));
+    const f = card.dataset.filters.split(',');
+    form.querySelectorAll('[data-f]').forEach(el => {
+      const show = f.includes(el.dataset.f) && (!el.classList.contains('rp-custom') || period.value === 'custom');
+      el.classList.toggle('hidden', !show);
+      el.querySelectorAll('input,select').forEach(i => i.disabled = !show);
+    });
+    const sts = card.dataset.statuses ? card.dataset.statuses.split(',') : [];
+    status.innerHTML = '<option value="">Any</option>' +
+      sts.map(s => `<option value="${s}">${s.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())}</option>`).join('');
+  }
+  cards.forEach(c => c.addEventListener('change', apply));
+  period.addEventListener('change', apply);
+  form.querySelectorAll('button[data-fmt]').forEach(b => b.addEventListener('click', () => {
+    document.getElementById('rpFmt').value = b.dataset.fmt;
+    form.target = b.dataset.fmt === 'html' ? '_blank' : '';
+  }));
+  apply();
+})();
+</script>
 {% endblock %}

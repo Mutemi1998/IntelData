@@ -20,6 +20,9 @@
       <span class="dot {% if tool.connected %}dot-green{% else %}dot-muted{% endif %}"></span>
       <span style="font-size:12px;color:var(--muted2);margin-right:10px;">{{ tool.name }}</span>
       {% endfor %}
+      <a href="{% url 'wazuh-enroll' %}" class="btn btn-primary btn-sm">+ Enroll agent</a>
+      <a href="{% url 'wazuh-agents' %}" class="btn btn-outline btn-sm">🖥 Agents</a>
+      {% if wazuh_dashboard_url %}<a href="{{ wazuh_dashboard_url }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Wazuh dashboard ↗</a>{% endif %}
       <button type="button" id="refreshBtn" class="btn btn-outline btn-sm">↻ Refresh checks</button>
       <button type="button" id="syncBtn" class="btn btn-outline btn-sm">⤓ Sync Kuma</button>
       <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">⚙ Settings</a>
@@ -168,10 +171,52 @@
 
         {% if prometheus_health %}
         <div class="panel">
-          <div class="panel-head"><span class="panel-title">Prometheus</span><span class="badge badge-green">Live</span></div>
-          <div class="panel-body" style="font-size:13px;color:var(--muted2);">
-            {% if prometheus_health.targets %}Targets up: <strong style="color:var(--text);">{{ prometheus_health.targets }}</strong>{% endif %}
-            {% if prometheus_health.alerts %} · Alerts: <strong style="color:var(--amber);">{{ prometheus_health.alerts }}</strong>{% endif %}
+          <div class="panel-head">
+            <span class="panel-title">Prometheus</span>
+            <span>
+              <span class="badge {% if prometheus_health.down %}badge-red{% else %}badge-green{% endif %}">{{ prometheus_health.up }}/{{ prometheus_health.total }} targets up</span>
+              {% if prometheus_health.alert_count %}<span class="badge badge-amber">{{ prometheus_health.alert_count }} firing</span>{% endif %}
+            </span>
+          </div>
+          {% if prometheus_health.hosts %}
+          <div class="panel-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding-bottom:4px;">
+            {% for h in prometheus_health.hosts %}
+            <div style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+              <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:8px;font-family:monospace;">{{ h.instance }}</div>
+              {% for label, val in h.items %}{% if label != "instance" %}
+              <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted2);margin-bottom:5px;">
+                <span style="width:34px;">{% if label == "cpu" %}CPU{% elif label == "mem" %}RAM{% else %}Disk{% endif %}</span>
+                <span style="flex:1;height:6px;background:var(--s3);border-radius:3px;overflow:hidden;">
+                  <span style="display:block;height:100%;width:{{ val }}%;background:{% if val >= 90 %}var(--red){% elif val >= 75 %}var(--amber){% else %}var(--green){% endif %};"></span></span>
+                <span style="width:42px;text-align:right;color:var(--text);">{{ val }}%</span>
+              </div>
+              {% endif %}{% endfor %}
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Job</th><th>Target</th><th>Health</th><th>Last scrape</th><th>Took</th></tr></thead>
+              <tbody>
+                {% for t in prometheus_health.targets %}
+                <tr>
+                  <td style="font-size:13px;">{{ t.job }}</td>
+                  <td style="font-size:12px;font-family:monospace;color:var(--muted2);">{{ t.instance }}</td>
+                  <td>{% if t.health == "up" %}<span class="badge badge-green">Up</span>{% else %}<span class="badge badge-red" title="{{ t.error }}">Down</span>{% endif %}
+                    {% if t.error %}<div style="font-size:11px;color:var(--red);">{{ t.error|truncatechars:80 }}</div>{% endif %}</td>
+                  <td style="font-size:12px;color:var(--muted);">{{ t.last_scrape|default:"—" }}{% if t.interval %} · every {{ t.interval }}{% endif %}</td>
+                  <td style="font-size:12px;color:var(--muted);">{{ t.duration_ms }} ms</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5"><div class="empty">No scrape targets configured.</div></td></tr>
+                {% endfor %}
+                {% for a in prometheus_health.alerts %}
+                <tr><td colspan="5" style="font-size:12px;"><span class="badge badge-amber">Firing</span> <strong>{{ a.name }}</strong>
+                  {% if a.instance %}on {{ a.instance }}{% endif %} {% if a.summary %}— {{ a.summary }}{% endif %}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
           </div>
         </div>
         {% endif %}

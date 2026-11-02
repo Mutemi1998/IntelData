@@ -50,3 +50,21 @@ def get_agent_detail(tenant, agent_id):
 def get_disconnected_agents(tenant):
     agents = get_agents(tenant)
     return [a for a in agents if a.get("status") == "disconnected"]
+
+def remove_agent(tenant, agent_id):
+    """Delete one of this tenant's agents from Wazuh. Returns the agent's name."""
+    agent_id = str(agent_id)
+    agent = next((a for a in get_agents(tenant) if str(a.get("id")) == agent_id), None)
+    if agent is None or agent_id == "000":
+        raise PermissionError(f"Agent {agent_id} does not belong to this organisation.")
+    client = get_platform_wazuh_client(raise_on_error=True)
+    resp = client.delete("/agents", params={"agents_list": agent_id, "status": "all",
+                                            "older_than": "0s", "purge": "true"})
+    done = [str(x) for x in resp.get("data", {}).get("affected_items", [])] if isinstance(resp, dict) else []
+    if agent_id not in done:
+        try:
+            detail = resp["data"]["failed_items"][0]["error"]["message"]
+        except Exception:
+            detail = str(resp)[:200]
+        raise RuntimeError(f"Wazuh did not remove the agent: {detail}")
+    return agent.get("name", agent_id)

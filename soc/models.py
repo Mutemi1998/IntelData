@@ -408,6 +408,8 @@ class AuditLog(models.Model):
         ("settings_change", "Settings Changed"),
         ("scan_run",        "Scan / Tool Run"),
         ("tool_change",     "Scanner Tool Changed"),
+        ("agent_remove",    "Agent Removed"),
+        ("report_schedule", "Report Scheduled"),
     ]
 
     tenant      = models.ForeignKey("customers.Tenant", null=True, blank=True, on_delete=models.SET_NULL)
@@ -638,3 +640,65 @@ class ScannerTool(models.Model):
             row = cls.objects.filter(tenant_id=tenant_id, key=key).only("name").first()
         row = row or cls.objects.filter(tenant__isnull=True, key=key).only("name").first()
         return row.name if row else (key or "").replace("_", " ").title()
+
+
+class GeneratedReport(models.Model):
+    """A report someone generated. The snapshot lets it download exactly as it was."""
+    tenant      = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="generated_reports")
+    report_key  = models.CharField(max_length=40)
+    title       = models.CharField(max_length=200)
+    params      = models.JSONField(default=dict, blank=True)
+    snapshot    = models.JSONField(default=dict, blank=True)
+    row_count   = models.IntegerField(default=0)
+    created_by  = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    scheduled   = models.BooleanField(default=False)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["tenant", "-created_at"])]
+
+    def __str__(self):
+        return f"{self.title} ({self.created_at:%Y-%m-%d})"
+
+
+class ScheduledReport(models.Model):
+    """Email a report on a schedule (sent by `manage.py send_scheduled_reports`)."""
+    FREQ_CHOICES = [("daily", "Daily"), ("weekly", "Weekly (Monday)"), ("monthly", "Monthly (1st)")]
+    FORMAT_CHOICES = [("pdf", "PDF"), ("xlsx", "Excel"), ("csv", "CSV"), ("json", "JSON")]
+
+    tenant      = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="scheduled_reports")
+    report_key  = models.CharField(max_length=40)
+    params      = models.JSONField(default=dict, blank=True)
+    fmt         = models.CharField(max_length=10, choices=FORMAT_CHOICES, default="pdf")
+    frequency   = models.CharField(max_length=10, choices=FREQ_CHOICES, default="weekly")
+    recipients  = models.TextField(help_text="Comma-separated email addresses")
+    enabled     = models.BooleanField(default=True)
+    last_run    = models.DateTimeField(null=True, blank=True)
+    next_run    = models.DateTimeField(null=True, blank=True)
+    last_error  = models.CharField(max_length=300, blank=True)
+    created_by  = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["report_key"]
+
+    def compute_next_run(self, after=None):
+        from datetime import timedelta
+        from django.utils import timezone
+        now = timezone.localtime(after or timezone.now())
+        base = now.replace(hour=7, minute=0, second=0, microsecond=0)
+        if self.frequency == "daily":
+            nxt = base if base > now else base + timedelta(days=1)
+        elif self.frequency == "weekly":
+            nxt = base + timedelta(days=(7 - base.weekday()) % 7)
+            if nxt <= now:
+                nxt += timedelta(days=7)
+        else:
+            nxt = base.replace(day=1)
+            if nxt <= now:
+                nxt = (nxt + timedelta(days=32)).replace(day=1)
+        return nxt
+
+    def recipient_list(self):
+        return [e.strip() for e in self.recipients.replace(";", ",").split(",") if e.strip()]

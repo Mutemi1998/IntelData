@@ -14,7 +14,16 @@
       <div class="topbar-title">{{ agent.name|default:"Agent" }}</div>
       <div class="topbar-sub">Agent #{{ agent.id }} · {{ agent.ip|default:"—" }}</div>
     </div>
-    <div class="topbar-right"><a href="{% url 'wazuh-agents' %}" class="btn btn-secondary btn-sm">← All agents</a></div>
+    <div class="topbar-right">
+      <a href="{% url 'wazuh-agents' %}" class="btn btn-outline btn-sm">← All agents</a>
+      {% if wazuh_dashboard_url %}<a href="{{ wazuh_dashboard_url }}/app/endpoints-summary#/agents?tab=welcome&agent={{ agent.id }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open in Wazuh dashboard ↗</a>{% endif %}
+      {% if can_remove %}
+      <form method="post" action="{% url 'wazuh-agent-remove' agent.id %}" style="display:inline;"
+            onsubmit="return confirm('Remove agent {{ agent.name|escapejs }} ({{ agent.id }}) from Wazuh and IntelData?\n\nIts alert history is kept. Uninstall the agent on the machine afterwards.');">
+        {% csrf_token %}<button type="submit" class="btn btn-danger btn-sm">Remove agent</button>
+      </form>
+      {% endif %}
+    </div>
   </div>
   <div class="page">
     <div class="stat-grid">

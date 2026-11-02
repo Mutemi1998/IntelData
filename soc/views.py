@@ -1,6 +1,8 @@
 from django.db import models as dj_models
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponse, JsonResponse, Http404
+from django.core.exceptions import PermissionDenied
+import logging
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from django.contrib import messages
@@ -8,6 +10,8 @@ from django.conf import settings as settings_mod
 import csv
 import json
 import re
+
+logger = logging.getLogger(__name__)
 
 from accounts.models import TenantUser
 from soc.models import (
@@ -1127,39 +1131,176 @@ def audit_log_view(request):
 
 @login_required
 def reports_view(request):
+    """Report builder: pick a report, filters and format; history and schedules."""
+    from soc import reports as R, permissions
+    from soc.models import GeneratedReport, ScheduledReport, ScannerTool
     m = _tenant_or_403(request)
     tenant = m.tenant
+    can_schedule = permissions.can(request, m, "settings")
 
-    from django.utils import timezone
-    from datetime import timedelta
-    from django.db.models import Count
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        if not can_schedule:
+            messages.error(request, "Your role cannot manage report schedules.")
+        elif action == "schedule_add":
+            key = request.POST.get("report_key", "")
+            recipients = request.POST.get("recipients", "").strip()
+            from django.core.validators import validate_email
+            from django.core.exceptions import ValidationError
+            emails = [e.strip() for e in recipients.replace(";", ",").split(",") if e.strip()]
+            try:
+                for e in emails:
+                    validate_email(e)
+                ok = key in R.REPORTS and emails and len(emails) <= 20
+            except ValidationError:
+                ok = False
+            if not ok:
+                messages.error(request, "Choose a report and enter valid email addresses (up to 20).")
+            else:
+                sched = ScheduledReport(
+                    tenant=tenant, report_key=key, created_by=request.user,
+                    params=R.Params(request.POST).to_dict(),
+                    fmt=request.POST.get("fmt") if request.POST.get("fmt") in dict(ScheduledReport.FORMAT_CHOICES) else "pdf",
+                    frequency=request.POST.get("frequency") if request.POST.get("frequency") in dict(ScheduledReport.FREQ_CHOICES) else "weekly",
+                    recipients=", ".join(emails))
+                sched.next_run = sched.compute_next_run()
+                sched.save()
+                AuditLog.objects.create(tenant=tenant, user=request.user, action="report_schedule",
+                                        detail=f"{R.REPORTS[key][0]} {sched.frequency} to {sched.recipients}",
+                                        ip_address=request.META.get("REMOTE_ADDR"))
+                messages.success(request, f"Scheduled. First email: {timezone.localtime(sched.next_run):%d %b %Y %H:%M}.")
+        elif action in ("schedule_toggle", "schedule_delete", "schedule_send"):
+            sched = ScheduledReport.objects.filter(tenant=tenant, pk=request.POST.get("id")).first()
+            if sched and action == "schedule_toggle":
+                sched.enabled = not sched.enabled
+                sched.next_run = sched.compute_next_run()
+                sched.save(update_fields=["enabled", "next_run"])
+            elif sched and action == "schedule_delete":
+                sched.delete()
+                messages.success(request, "Schedule removed.")
+            elif sched and action == "schedule_send":
+                from soc.management.commands.send_scheduled_reports import send_one
+                err = send_one(sched, advance=False)
+                (messages.error if err else messages.success)(request, err or f"Sent to {sched.recipients}.")
+        elif action == "history_delete":
+            GeneratedReport.objects.filter(tenant=tenant, pk=request.POST.get("id")).delete()
+        return redirect("reports")
 
-    thirty_days_ago = timezone.now() - timedelta(days=30)
-    incidents_qs = Incident.objects.filter(tenant=tenant)
-
-    # Severity breakdown
-    by_sev = {row["severity"]: row["cnt"] for row in
-              incidents_qs.values("severity").annotate(cnt=Count("pk"))}
-    # Category breakdown
-    by_cat = {row["category"]: row["cnt"] for row in
-              incidents_qs.values("category").annotate(cnt=Count("pk"))}
-
-    stats = {
-        "open_incidents": incidents_qs.filter(status="open").count(),
-        "investigating":  incidents_qs.filter(status="investigating").count(),
-        "resolved_30d":   incidents_qs.filter(status="resolved", resolved_at__gte=thirty_days_ago).count(),
-        "total_incidents": incidents_qs.count(),
-        "by_severity": by_sev,
-        "by_category": by_cat,
-    }
-
+    catalog = [{"key": k, "title": t, "description": d, "filters": f,
+                "statuses": R.STATUS_OPTIONS.get(k, [])}
+               for k, (t, d, _b, f, perm) in R.REPORTS.items() if permissions.can(request, m, perm)]
+    history = GeneratedReport.objects.filter(tenant=tenant).select_related("created_by").defer("snapshot")[:50]
+    month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     return render(request, "soc/reports.html", {
         "membership": m,
-        "incidents":  incidents_qs.order_by("-created_at")[:15],
-        "patches":    PatchStatus.objects.filter(tenant=tenant)[:20],
-        "domains":    BrandDomain.objects.filter(tenant=tenant)[:10],
-        "stats":      stats,
+        "catalog": catalog,
+        "formats": R.FORMATS,
+        "periods": R.PERIODS,
+        "severities": R.SEVERITIES,
+        "tools": [(t.key, t.name) for t in ScannerTool.for_tenant(tenant)],
+        "history": history,
+        "schedules": ScheduledReport.objects.filter(tenant=tenant),
+        "freq_choices": ScheduledReport.FREQ_CHOICES,
+        "sched_formats": ScheduledReport.FORMAT_CHOICES,
+        "can_schedule": can_schedule,
+        "total_reports": GeneratedReport.objects.filter(tenant=tenant).count(),
+        "this_month_count": GeneratedReport.objects.filter(tenant=tenant, created_at__gte=month_start).count(),
+        "scheduled_count": ScheduledReport.objects.filter(tenant=tenant, enabled=True).count(),
     })
+
+
+def _report_response(report, fmt, history_id=None, request=None):
+    from soc import reports as R
+    if fmt == "html":
+        return render(request, "soc/report_view.html", {"report": report, "history_id": history_id,
+                                                        "formats": R.FORMATS})
+    body, ctype, fname = R.render(report, fmt)
+    resp = HttpResponse(body, content_type=ctype)
+    resp["Content-Disposition"] = f'attachment; filename="{fname}"'
+    return resp
+
+
+@login_required
+def report_generate(request):
+    """GET ?report=<key>&fmt=<html|pdf|xlsx|csv|json>&<filters>: build, save to history, return."""
+    from soc import reports as R, permissions
+    from soc.models import GeneratedReport
+    m = _tenant_or_403(request)
+    key = request.GET.get("report", "")
+    fmt = request.GET.get("fmt", "html")
+    if key not in R.REPORTS or fmt not in R.FORMATS:
+        messages.error(request, "Unknown report or format.")
+        return redirect("reports")
+    if not permissions.can(request, m, R.REPORTS[key][4]):
+        raise PermissionDenied
+    params = R.Params(request.GET)
+    try:
+        report = R.build(key, m.tenant, params, request)
+    except Exception as exc:
+        logger.exception("Report %s failed", key)
+        messages.error(request, f"Could not build the report: {exc}")
+        return redirect("reports")
+    saved = GeneratedReport.objects.create(
+        tenant=m.tenant, report_key=key, title=report["title"], params=params.to_dict(),
+        snapshot=report, row_count=report["row_count"], created_by=request.user)
+    AuditLog.objects.create(tenant=m.tenant, user=request.user, action="report_export",
+                            detail=f"{report['title']} ({fmt}, {report['period']})",
+                            ip_address=request.META.get("REMOTE_ADDR"))
+    return _report_response(report, fmt, saved.pk, request)
+
+
+@login_required
+def report_download(request, pk, fmt):
+    """Download a saved report in any format, exactly as it was generated."""
+    from soc import reports as R, permissions
+    from soc.models import GeneratedReport
+    m = _tenant_or_403(request)
+    saved = get_object_or_404(GeneratedReport, pk=pk, tenant=m.tenant)
+    if fmt not in R.FORMATS:
+        raise Http404
+    if saved.report_key in R.REPORTS and not permissions.can(request, m, R.REPORTS[saved.report_key][4]):
+        raise PermissionDenied
+    return _report_response(saved.snapshot, fmt, saved.pk, request)
+
+
+@login_required
+def api_scans_export(request):
+    """Download selected tool runs: ?ids=1,2,3&fmt=csv|xlsx|json|pdf|txt (txt = raw tool output)."""
+    from soc import reports as R
+    m = _tenant_or_403(request)
+    fmt = request.GET.get("fmt", "csv")
+    params = R.Params({"ids": request.GET.get("ids", ""), "period": "0",
+                       "include_raw": "1" if fmt in ("txt", "json") else ""})
+    if not params.ids:
+        return HttpResponse("Select at least one run.", status=400, content_type="text/plain")
+    scans = list(VulnScan.objects.filter(tenant=m.tenant, pk__in=params.ids).values_list("pk", flat=True))
+    if not scans:
+        raise Http404
+    AuditLog.objects.create(tenant=m.tenant, user=request.user, action="report_export",
+                            detail=f"Scan data for run(s) {', '.join(map(str, scans[:20]))} as {fmt}",
+                            ip_address=request.META.get("REMOTE_ADDR"))
+    if fmt == "txt":
+        names = R._tool_names(m.tenant)
+        parts = []
+        for s in VulnScan.objects.filter(tenant=m.tenant, pk__in=scans).order_by("pk"):
+            rep = s.report if isinstance(s.report, dict) else {}
+            parts.append("\n".join([
+                "=" * 78,
+                f"Run #{s.pk} · {names.get(s.tool, s.tool)} · {s.target} · {s.status} · {R._dt(s.created_at)}",
+                f"Command: {s.command or rep.get('command', '')}",
+                "=" * 78,
+                rep.get("raw_output") or rep.get("raw") or "(no output)",
+                ("\n--- stderr ---\n" + rep["raw_stderr"]) if rep.get("raw_stderr") else "",
+                ("\n--- error ---\n" + s.error_msg) if s.error_msg else "",
+            ]))
+        resp = HttpResponse("\n\n".join(parts), content_type="text/plain; charset=utf-8")
+        resp["Content-Disposition"] = f'attachment; filename="intelData-scan-output-{timezone.now():%Y-%m-%d}.txt"'
+        return resp
+    if fmt not in R.RENDERERS:
+        return HttpResponse("Unknown format.", status=400, content_type="text/plain")
+    report = R.build("scans", m.tenant, params, request)
+    report["title"] = "Scan results"
+    return _report_response(report, fmt, None, request)
 
 
 @login_required

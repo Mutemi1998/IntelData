@@ -177,6 +177,8 @@ SCANNER_USE_DOCKER = env_bool("SCANNER_USE_DOCKER", True)
 # The Wazuh API is usually reached on 127.0.0.1, which agents cannot use.
 WAZUH_AGENT_HOST = os.getenv("WAZUH_AGENT_HOST", "").strip()
 WAZUH_AGENT_VERSION = os.getenv("WAZUH_AGENT_VERSION", "4.9.2").strip()
+# Wazuh dashboard link shown to platform admins (it shows all tenants' data).
+WAZUH_DASHBOARD_URL = os.getenv("WAZUH_DASHBOARD_URL", "").strip()
 
 # WhatsApp support number (international format, digits only) for the floating chat button.
 SUPPORT_WHATSAPP = os.getenv("SUPPORT_WHATSAPP", "254718696892").strip()

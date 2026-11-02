@@ -38,6 +38,9 @@ urlpatterns = [
 
     # Reports & Exports
     path("reports/", views.reports_view, name="reports"),
+    path("reports/generate/", views.report_generate, name="report_generate"),
+    path("reports/<int:pk>/<str:fmt>/", views.report_download, name="report_download"),
+    path("api/scans/export/", views.api_scans_export, name="api_scans_export"),
     path("reports/export/incidents.csv", views.export_incidents_csv, name="export_incidents_csv"),
     path("reports/export/vulnerabilities.csv", views.export_vulnerabilities_csv, name="export_vulnerabilities_csv"),
 

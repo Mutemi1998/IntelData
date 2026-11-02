@@ -29,6 +29,8 @@ def platform_context(request):
         if is_platform_admin(user):
             from customers.models import Tenant
             ctx["is_platform_admin"] = True
+            # The Wazuh dashboard shows every tenant's data, so only platform admins get the link.
+            ctx["wazuh_dashboard_url"] = getattr(settings, "WAZUH_DASHBOARD_URL", "")
             ctx["pending_approvals"] = Tenant.objects.filter(approval_status="pending").count()
         if membership:
             ctx["current_membership"] = membership
