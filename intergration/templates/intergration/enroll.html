@@ -1,59 +1,148 @@
 {% extends "base.html" %}
+{% load static %}
+{% block title %}Enroll an Agent — IntelData SOC{% endblock %}
 {% block content %}
-
-<div class="panel">
-  <div class="panel-head">
-    <div class="panel-title">Add a Wazuh Agent</div>
-  </div>
-  <div class="panel-body">
-
-    <p style="color:var(--muted);margin-bottom:20px">
-      Install the Wazuh agent on your endpoint using the commands below.
-      It will automatically register to your tenant group.
-    </p>
-
-    <div style="margin-bottom:16px">
-      <div class="stat-label">Your Group</div>
-      <code style="color:var(--accent)">{{ enroll.group }}</code>
-    </div>
-
-    <div style="margin-bottom:16px">
-      <div class="stat-label">Linux / Ubuntu / Debian</div>
-      <pre style="background:var(--s2);padding:14px;border-radius:8px;border:1px solid var(--border);color:var(--text);overflow-x:auto">curl -s https://packages.wazuh.com/key/GPG-KEY-WAZUH | gpg --no-default-keyring \
-  --keyring gnupg-ring:/usr/share/keyrings/wazuh.gpg --import && \
-  chmod 644 /usr/share/keyrings/wazuh.gpg
-echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" | \
-  tee /etc/apt/sources.list.d/wazuh.list
-apt-get update
-WAZUH_MANAGER="{{ enroll.wazuh_host }}" \
-WAZUH_REGISTRATION_SERVER="{{ enroll.wazuh_host }}" \
-WAZUH_AGENT_GROUP="{{ enroll.group }}" \
-apt-get install -y wazuh-agent
-systemctl enable wazuh-agent && systemctl start wazuh-agent</pre>
-    </div>
-
-    <div style="margin-bottom:16px">
-      <div class="stat-label">Windows (PowerShell — run as Administrator)</div>
-      <pre style="background:var(--s2);padding:14px;border-radius:8px;border:1px solid var(--border);color:var(--text);overflow-x:auto">Invoke-WebRequest -Uri https://packages.wazuh.com/4.x/windows/wazuh-agent-4.x.x-1.msi `
-  -OutFile wazuh-agent.msi
-msiexec /i wazuh-agent.msi /q `
-  WAZUH_MANAGER="{{ enroll.wazuh_host }}" `
-  WAZUH_REGISTRATION_SERVER="{{ enroll.wazuh_host }}" `
-  WAZUH_AGENT_GROUP="{{ enroll.group }}"
-NET START WazuhSvc</pre>
-    </div>
-
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+.enroll-meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:20px; }
+.enroll-meta > div { background:var(--s2); border:1px solid var(--border); border-radius:8px; padding:12px 14px; }
+.enroll-meta code { font-size:14px; color:var(--accent); }
+.cmd-block { margin-bottom:20px; }
+.cmd-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+.os-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+.os-tab { background:var(--s2); border:1px solid var(--border); color:var(--muted); border-radius:6px;
+          padding:7px 14px; font-size:13px; cursor:pointer; }
+.os-tab.active { border-color:var(--accent); color:var(--accent); }
+.os-hint { color:var(--muted); font-size:13px; margin:0 0 14px; }
+.cmd-block pre { background:var(--s2); padding:14px; border-radius:8px; border:1px solid var(--border);
+                 color:var(--text); overflow-x:auto; font-size:12.5px; line-height:1.55; margin:0; white-space:pre; }
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
     <div>
-      <div class="stat-label">macOS</div>
-      <pre style="background:var(--s2);padding:14px;border-radius:8px;border:1px solid var(--border);color:var(--text);overflow-x:auto">curl -so wazuh-agent.pkg https://packages.wazuh.com/4.x/macos/wazuh-agent-4.x.x-1.pkg
-echo "WAZUH_MANAGER='{{ enroll.wazuh_host }}' \
-WAZUH_REGISTRATION_SERVER='{{ enroll.wazuh_host }}' \
-WAZUH_AGENT_GROUP='{{ enroll.group }}'" > /tmp/wazuh_envs
-sudo installer -pkg wazuh-agent.pkg -target /
-sudo /Library/Ossec/bin/wazuh-control start</pre>
+      <div class="topbar-title">Enroll a Wazuh Agent</div>
+      <div class="topbar-sub">Install the agent on an endpoint; it joins your organisation's group automatically</div>
+    </div>
+    <div class="topbar-right">
+      <a href="{% url 'wazuh-agents' %}" class="btn btn-outline btn-sm">← Back to agents</a>
+    </div>
+  </div>
+
+  <div class="page">
+    {% if not enroll.configured %}
+    <div class="alert-msg info">
+      <strong>Wazuh isn't connected yet.</strong> Your group <code>{{ enroll.group }}</code> is reserved,
+      but there is no manager address to point agents at. An administrator can connect Wazuh under
+      <a href="{% url 'settings' %}">Settings → Integrations</a>.
+    </div>
+    {% endif %}
+
+    <div class="enroll-meta">
+      <div><div class="stat-label">Manager address</div><code>{{ enroll.wazuh_host|default:"Not configured" }}</code></div>
+      <div><div class="stat-label">Your group</div><code>{{ enroll.group }}</code></div>
+      <div><div class="stat-label">Ports to allow outbound</div><code>{{ enroll.wazuh_port }}, 8443 (TCP)</code></div>
     </div>
 
+    {% if enroll.configured %}
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">One-command install</span></div>
+      <div class="panel-body">
+        <p style="color:var(--muted);margin:0 0 14px">
+          Generate a command, then paste it into a terminal on the machine you want to monitor.
+          Each command works <strong>once</strong>, expires after <strong>1 hour</strong>, and can only
+          add the machine to your group <code>{{ enroll.group }}</code>.
+        </p>
+        <div class="os-tabs" role="tablist">
+          <button class="os-tab active" type="button" data-os="linux">Linux</button>
+          <button class="os-tab" type="button" data-os="windows">Windows</button>
+          <button class="os-tab" type="button" data-os="macos">macOS</button>
+        </div>
+        <p class="os-hint" data-hint="linux">Debian, Ubuntu, Kali, RHEL, Rocky, Fedora. Paste into a terminal as a user with sudo.</p>
+        <p class="os-hint" data-hint="windows" style="display:none">Windows 10/11 and Server 2012 R2+. Right-click <strong>PowerShell → Run as Administrator</strong>, then paste.</p>
+        <p class="os-hint" data-hint="macos" style="display:none">macOS 11+ on Intel or Apple silicon. Paste into Terminal as an admin user (it will ask for your password).</p>
+        {% if can_enroll %}
+        <button class="btn btn-primary btn-sm" id="gen-btn" type="button">Generate command</button>
+        {% else %}
+        <div class="alert-msg info">Only tenant admins and SOC managers can enroll agents.</div>
+        {% endif %}
+        <div id="gen-error" class="alert-msg error" style="display:none;margin-top:12px"></div>
+        <div class="cmd-block" id="gen-out" style="display:none;margin:16px 0 0">
+          <div class="cmd-head"><div class="stat-label" id="gen-note"></div>
+            <button class="btn btn-outline btn-sm" data-copy="cmd-oneline" type="button">Copy</button></div>
+<pre id="cmd-oneline" style="white-space:pre-wrap;word-break:break-all"></pre>
+          <p style="color:var(--muted);font-size:12px;margin:8px 0 0">
+            The machine needs outbound access to {{ enroll.wazuh_host }} on TCP {{ enroll.wazuh_port }} and 8443, plus packages.wazuh.com on 443.
+            Treat the command like a password until it has been used.
+          </p>
+        </div>
+      </div>
+    </div>
+    {% endif %}
   </div>
 </div>
-
+</div>
+<script>
+(function () {
+  var btn = document.getElementById("gen-btn");
+  if (!btn) return;
+  var osName = "linux";
+  document.querySelectorAll(".os-tab").forEach(function (t) {
+    t.addEventListener("click", function () {
+      osName = t.dataset.os;
+      document.querySelectorAll(".os-tab").forEach(function (x) { x.classList.toggle("active", x === t); });
+      document.querySelectorAll("[data-hint]").forEach(function (h) { h.style.display = h.dataset.hint === osName ? "" : "none"; });
+      // A command is OS-specific; hide the old one when switching.
+      document.getElementById("gen-out").style.display = "none";
+      btn.textContent = "Generate " + t.textContent + " command";
+    });
+  });
+  btn.textContent = "Generate Linux command";
+  btn.addEventListener("click", function () {
+    var label = btn.textContent;
+    btn.disabled = true; btn.textContent = "Generating…";
+    var err = document.getElementById("gen-error"); err.style.display = "none";
+    fetch("{% url 'wazuh-enroll-generate' %}", {
+      method: "POST", credentials: "same-origin",
+      headers: {"X-CSRFToken": "{{ csrf_token }}", "Content-Type": "application/x-www-form-urlencoded"},
+      body: "os=" + encodeURIComponent(osName)
+    }).then(function (r) { return r.json().then(function (d) { return [r.ok, d]; }); })
+      .then(function (res) {
+        var ok = res[0], d = res[1];
+        if (!ok) throw new Error(d.error || "Could not generate a command.");
+        document.getElementById("cmd-oneline").textContent = d.command;
+        document.getElementById("gen-note").textContent =
+          (d.secure ? "Secure (pinned HTTPS)" : "Warning: plain HTTP — TLS not set up yet") +
+          " · valid " + d.expires_in_minutes + " min, single use";
+        document.getElementById("gen-out").style.display = "block";
+        btn.textContent = label;
+      })
+      .catch(function (e) { err.textContent = e.message; err.style.display = "block"; btn.textContent = label; })
+      .finally(function () { btn.disabled = false; });
+  });
+})();
+document.querySelectorAll("[data-copy]").forEach(function (btn) {
+  var osName = "linux";
+  document.querySelectorAll(".os-tab").forEach(function (t) {
+    t.addEventListener("click", function () {
+      osName = t.dataset.os;
+      document.querySelectorAll(".os-tab").forEach(function (x) { x.classList.toggle("active", x === t); });
+      document.querySelectorAll("[data-hint]").forEach(function (h) { h.style.display = h.dataset.hint === osName ? "" : "none"; });
+      // A command is OS-specific; hide the old one when switching.
+      document.getElementById("gen-out").style.display = "none";
+      btn.textContent = "Generate " + t.textContent + " command";
+    });
+  });
+  btn.textContent = "Generate Linux command";
+  btn.addEventListener("click", function () {
+    var label = btn.textContent;
+    var text = document.getElementById(btn.dataset.copy).innerText;
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+    });
+  });
+});
+</script>
 {% endblock %}

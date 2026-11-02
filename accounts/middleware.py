@@ -7,7 +7,7 @@ from django.shortcuts import redirect
 
 from .membership import get_membership, is_platform_admin
 
-ALLOWED_PREFIXES = ("/accounts/", "/static/", "/admin/", "/subscriptions/webhook/")
+ALLOWED_PREFIXES = ("/accounts/", "/doc/", "/static/", "/admin/", "/subscriptions/webhook/")
 
 
 class ApprovalGateMiddleware:

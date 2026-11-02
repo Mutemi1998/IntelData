@@ -172,6 +172,22 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ── Scanner / Docker orchestration ──────────────────────────────────────────
 # Custom security tools run inside Docker containers started on demand.
 SCANNER_USE_DOCKER = env_bool("SCANNER_USE_DOCKER", True)
+
+# Public address Wazuh agents on client machines connect to (port 1514).
+# The Wazuh API is usually reached on 127.0.0.1, which agents cannot use.
+WAZUH_AGENT_HOST = os.getenv("WAZUH_AGENT_HOST", "").strip()
+WAZUH_AGENT_VERSION = os.getenv("WAZUH_AGENT_VERSION", "4.9.2").strip()
+
+# WhatsApp support number (international format, digits only) for the floating chat button.
+SUPPORT_WHATSAPP = os.getenv("SUPPORT_WHATSAPP", "254718696892").strip()
+SUPPORT_WHATSAPP_DISPLAY = os.getenv("SUPPORT_WHATSAPP_DISPLAY", "+254 718 696 892").strip()
+
+# Public URL the agent install command calls back to, and the SHA-256 pin of
+# its TLS public key (base64). With a pin, the command refuses any other server.
+ENROLL_PUBLIC_URL = os.getenv("ENROLL_PUBLIC_URL", "http://199.231.191.239:8080").strip()
+ENROLL_TLS_PIN = os.getenv("ENROLL_TLS_PIN", "").strip()
+# SHA-256 fingerprint (hex) of the same certificate, used by the Windows installer.
+ENROLL_TLS_CERT_SHA256 = os.getenv("ENROLL_TLS_CERT_SHA256", "").strip().lower().replace(":", "")
 SCANNER_DEFAULT_TARGET = os.getenv("SCANNER_DEFAULT_TARGET", "https://fxedgepro.com")
 # How long (seconds) a single scanner container may run before being killed.
 SCANNER_TIMEOUT = int(os.getenv("SCANNER_TIMEOUT", "600"))

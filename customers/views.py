@@ -5,7 +5,7 @@ from django.shortcuts import render, get_object_or_404
 from accounts.models import TenantUser
 from intergration.models import PlatformIntegration
 from intergration.models import PlatformIntegration
-from intergration.wazuh.groups import get_or_create_tenant_group
+from intergration.wazuh.groups import get_or_create_tenant_group, agent_manager_host
 from subscriptions.models import Subscription
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
@@ -60,10 +60,7 @@ def settings(request):
             integration_type="wazuh",
             enabled=True,
         )
-        wazuh_manager_ip = integration.base_url \
-            .replace("https://", "") \
-            .replace("http://", "") \
-            .split(":")[0]
+        wazuh_manager_ip = agent_manager_host() or "Not configured"
         wazuh_status = integration.get_status_display()
         wazuh_group  = get_or_create_tenant_group(tenant)
         print(f"Wazuh group resolved: {wazuh_group}")

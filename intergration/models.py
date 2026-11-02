@@ -102,3 +102,30 @@ class TenantWazuhGroup(models.Model):
 
     def __str__(self):
         return f"{self.tenant} → {self.group_name}"
+
+class AgentEnrollmentToken(models.Model):
+    """
+    Single-use, short-lived token behind the "copy this command" agent install.
+
+    Only a SHA-256 hash of the token is stored. The token is bound to one
+    tenant, so an agent enrolled with it can only ever land in that tenant's
+    Wazuh group.
+    """
+
+    tenant     = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE,
+                                   related_name="agent_enrollment_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey("accounts.User", null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at    = models.DateTimeField(null=True, blank=True)
+    used_from  = models.GenericIPAddressField(null=True, blank=True)
+    agent_id   = models.CharField(max_length=16, blank=True)
+    agent_name = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.tenant} token ({'used' if self.used_at else 'unused'})"

@@ -15,6 +15,8 @@ def platform_context(request):
         "current_membership": None,
         "current_tenant": None,
         "tenant_prefs": {},
+        "SUPPORT_WHATSAPP": getattr(settings, "SUPPORT_WHATSAPP", ""),
+        "SUPPORT_WHATSAPP_DISPLAY": getattr(settings, "SUPPORT_WHATSAPP_DISPLAY", ""),
     }
 
     user = getattr(request, "user", None)

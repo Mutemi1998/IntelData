@@ -1,9 +1,11 @@
 from django.urls import path
+from django.views.generic import TemplateView
 from . import views
 
 urlpatterns = [
     # Dashboard
     path("", views.dashboard, name="dashboard"),
+    path("doc/", TemplateView.as_view(template_name="soc/doc.html"), name="doc"),
 
     # Alerts / SIEM
     path("alerts/", views.alerts_view, name="alerts"),
