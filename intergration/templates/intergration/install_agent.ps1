@@ -37,6 +37,19 @@ if (Get-Service WazuhSvc -ErrorAction SilentlyContinue) {
   Stop-Service WazuhSvc -Force -ErrorAction SilentlyContinue
 }
 
+# A different agent version keeps an ossec.conf the new one may not accept,
+# and the MSI refuses downgrades, so uninstall it first.
+$old = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                       'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+       Where-Object { $_.DisplayName -like 'Wazuh Agent*' } | Select-Object -First 1
+if ($old -and $old.DisplayVersion -notlike "$Version*") {
+  Say "Replacing existing Wazuh agent $($old.DisplayVersion) with $Version..."
+  Stop-Service WazuhSvc -Force -ErrorAction SilentlyContinue
+  $u = Start-Process msiexec.exe -ArgumentList "/x $($old.PSChildName) /q" -Wait -PassThru
+  if ($u.ExitCode -ne 0 -and $u.ExitCode -ne 3010) { Die "Could not remove the old agent (exit code $($u.ExitCode))." }
+  Remove-Item $Dir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Say "Downloading Wazuh agent $Version..."
 $msi = Join-Path $env:TEMP "wazuh-agent-$Version-1.msi"
 (New-Object Net.WebClient).DownloadFile("https://packages.wazuh.com/4.x/windows/wazuh-agent-$Version-1.msi", $msi)
