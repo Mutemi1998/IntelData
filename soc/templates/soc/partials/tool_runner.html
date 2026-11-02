@@ -205,7 +205,9 @@
       for (const key of keys) {
         const fd = new FormData(form);
         fd.set('tool', key);
-        if (keys.length > 1) fd.delete('command');  // per-run command edits apply to a single tool only
+        // Send the command only when the user edited it for this single run; otherwise the
+        // server uses the saved command (so a page opened before a tool update can't override it).
+        if (keys.length > 1 || !current || fd.get('command').trim() === (current.command || '').trim()) fd.delete('command');
         try {
           const r = await fetch(RUN_URL, {method:'POST', body: fd, headers:{'X-CSRFToken': fd.get('csrfmiddlewaretoken'), 'X-Requested-With':'XMLHttpRequest'}});
           const d = await r.json();

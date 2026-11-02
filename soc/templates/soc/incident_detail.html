@@ -5,6 +5,20 @@
 <style>
 {% include "soc/css/soc_vars.css" %}
 {% include "soc/css/layout.css" %}
+.kv td{padding:7px 0;font-size:13px;vertical-align:top;}
+.kv td:first-child{color:var(--muted);font-size:12px;width:120px;}
+.tl{position:relative;padding-left:18px;}
+.tl::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--border);}
+.tl-item{position:relative;padding:8px 0 12px;}
+.tl-item::before{content:"";position:absolute;left:-17px;top:13px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--s1);}
+.tl-item.sys::before{background:var(--muted);}
+.tl-item.sys .tl-body{color:var(--muted);font-style:italic;}
+.tl-head{display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:3px;}
+.tl-body{color:var(--muted2);font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+.flow{display:flex;gap:6px;flex-wrap:wrap;}
+.step{flex:1;min-width:90px;text-align:center;font-size:11px;padding:6px 4px;border-radius:6px;background:var(--s2);color:var(--muted);border:1px solid var(--border);}
+.step.done{color:var(--green);border-color:rgba(16,185,129,.35);}
+.step.now{color:var(--accent);border-color:var(--accent);font-weight:700;}
 </style>
 <div class="app">
 {% include "soc/partials/sidebar.html" %}
@@ -12,33 +26,51 @@
   <div class="topbar">
     <div>
       <a href="{% url 'incidents' %}" style="color:var(--muted);font-size:13px;text-decoration:none;">← Incidents</a>
-      <div class="topbar-title" style="margin-top:2px;">Incident #{{ incident.id }}</div>
+      <div class="topbar-title" style="margin-top:2px;">Incident #{{ incident.id }} · {{ incident.title|truncatechars:70 }}</div>
     </div>
+    {% if can_edit %}
     <div class="topbar-right">
-      {% if incident.status != 'closed' %}
-      <form method="post" style="display:inline;">{% csrf_token %}
-        <input type="hidden" name="action" value="close">
-        <button type="submit" class="btn btn-outline btn-sm" style="color:var(--muted);">Close</button>
-      </form>
-      {% if incident.status == 'open' %}
-      <form method="post" style="display:inline;">{% csrf_token %}
-        <input type="hidden" name="action" value="investigate">
-        <button type="submit" class="btn btn-outline btn-sm" style="color:var(--amber);">Investigate</button>
-      </form>
-      {% elif incident.status == 'investigating' or incident.status == 'in_progress' %}
-      <form method="post" style="display:inline;">{% csrf_token %}
-        <input type="hidden" name="action" value="resolve">
-        <button type="submit" class="btn btn-primary btn-sm">Mark Resolved</button>
-      </form>
+      {% if incident.status == "open" %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="investigating" class="btn btn-primary btn-sm">🔎 Start investigating</button></form>
+      {% elif incident.status == "investigating" %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="contained" class="btn btn-outline btn-sm" style="color:var(--amber);">🛡 Mark contained</button>
+          <button name="status" value="resolved" class="btn btn-primary btn-sm">✓ Resolve</button></form>
+      {% elif incident.status == "contained" %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="resolved" class="btn btn-primary btn-sm">✓ Resolve</button></form>
+      {% else %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="open" class="btn btn-outline btn-sm">↺ Reopen</button></form>
       {% endif %}
+      {% if incident.status != "false_positive" and incident.status != "resolved" %}
+        <form method="post" style="display:inline;" onsubmit="var r=prompt('Why is this a false positive?');if(r===null)return false;this.reason.value=r;">
+          {% csrf_token %}<input type="hidden" name="action" value="status"><input type="hidden" name="reason">
+          <button name="status" value="false_positive" class="btn btn-outline btn-sm" style="color:var(--muted);">False positive</button></form>
       {% endif %}
     </div>
+    {% endif %}
   </div>
 
   <div class="page">
     {% if messages %}{% for msg in messages %}
     <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
     {% endfor %}{% endif %}
+
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="panel-body">
+        <div class="flow">
+          {% with s=incident.status %}
+          <div class="step {% if s == 'open' %}now{% else %}done{% endif %}">1 · Open</div>
+          <div class="step {% if s == 'investigating' %}now{% elif s == 'contained' or s == 'resolved' %}done{% endif %}">2 · Investigating</div>
+          <div class="step {% if s == 'contained' %}now{% elif s == 'resolved' %}done{% endif %}">3 · Contained</div>
+          <div class="step {% if s == 'resolved' %}now{% endif %}">4 · Resolved</div>
+          {% if s == 'false_positive' %}<div class="step now" style="color:var(--muted);border-color:var(--border2);">False positive</div>{% endif %}
+          {% endwith %}
+        </div>
+      </div>
+    </div>
 
     <div class="grid-2" style="align-items:start;">
       <div style="display:flex;flex-direction:column;gap:16px;">
@@ -48,38 +80,60 @@
             {% if incident.severity == 'critical' %}<span class="badge badge-red">Critical</span>
             {% elif incident.severity == 'high' %}<span class="badge badge-amber">High</span>
             {% elif incident.severity == 'medium' %}<span class="badge badge-blue">Medium</span>
-            {% else %}<span class="badge badge-muted">Low</span>{% endif %}
+            {% else %}<span class="badge badge-muted">{{ incident.get_severity_display }}</span>{% endif %}
           </div>
           <div class="panel-body">
-            <p style="color:var(--muted2);line-height:1.6;">{{ incident.description|linebreaksbr }}</p>
+            <p style="color:var(--muted2);line-height:1.6;margin:0;">{{ incident.description|default:"No description."|linebreaksbr }}</p>
           </div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head"><span class="panel-title">Timeline / Notes</span></div>
+        {% if intel %}
+        <div class="panel" style="border-color:rgba(239,68,68,.35);">
+          <div class="panel-head"><span class="panel-title">Threat intelligence</span><span class="badge badge-red">Known indicator</span></div>
           <div class="panel-body">
-            {% for note in notes %}
-            <div style="padding:10px 0;border-bottom:1px solid var(--border);">
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">
-                <div class="avatar sm">{{ note.author.get_full_name|default:note.author.username|slice:":2"|upper }}</div>
-                <span style="font-size:12px;font-weight:600;">{{ note.author.get_full_name|default:note.author.username }}</span>
-                <span style="font-size:11px;color:var(--muted);margin-left:auto;">{{ note.created_at|timesince }} ago</span>
-              </div>
-              <p style="color:var(--muted2);font-size:13px;line-height:1.5;">{{ note.content }}</p>
+            {% for i in intel %}
+            <div style="margin-bottom:10px;">
+              <code>{{ i.value }}</code>
+              <span class="badge {% if i.verdict == 'malicious' %}badge-red{% else %}badge-amber{% endif %}">{{ i.verdict|title }} · {{ i.score }}/100</span>
+              <ul style="margin:6px 0 0 18px;padding:0;font-size:12px;color:var(--muted2);">{% for r in i.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
             </div>
-            {% empty %}
-            <div class="empty" style="padding:20px 0;">No notes yet.</div>
             {% endfor %}
+          </div>
+        </div>
+        {% endif %}
 
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Timeline</span><span style="font-size:11px;color:var(--muted);">{{ comments|length }} entr{{ comments|length|pluralize:"y,ies" }}</span></div>
+          <div class="panel-body">
+            <div class="tl">
+              <div class="tl-item sys">
+                <div class="tl-head"><strong>Created</strong><span style="color:var(--muted);margin-left:auto;">{{ incident.created_at|date:"d M Y H:i" }}</span></div>
+                <div class="tl-body">{% if incident.detected_at %}Detected {{ incident.detected_at|date:"d M Y H:i" }}.{% endif %} Category: {{ incident.get_category_display }}.</div>
+              </div>
+              {% for c in comments %}
+              {% with sys=c.body|slice:":8" %}
+              <div class="tl-item {% if sys == '[system]' %}sys{% endif %}">
+                <div class="tl-head">
+                  <strong>{{ c.author.get_full_name|default:c.author.username|default:"System" }}</strong>
+                  <span style="color:var(--muted);margin-left:auto;" title="{{ c.created_at|date:'d M Y H:i' }}">{{ c.created_at|timesince }} ago</span>
+                </div>
+                <div class="tl-body">{% if sys == '[system]' %}{{ c.body|slice:"9:" }}{% else %}{{ c.body }}{% endif %}</div>
+              </div>
+              {% endwith %}
+              {% endfor %}
+            </div>
+
+            {% if can_edit %}
             <form method="post" style="margin-top:14px;">
               {% csrf_token %}
-              <input type="hidden" name="action" value="add_note">
+              <input type="hidden" name="action" value="comment">
               <div class="form-group">
-                <label>Add Note</label>
-                <textarea name="note" placeholder="Add investigation notes, findings, or status updates…"></textarea>
+                <label>Add a note</label>
+                <textarea name="body" required placeholder="Findings, actions taken, evidence, next steps…"></textarea>
               </div>
-              <button type="submit" class="btn btn-primary btn-sm">Add Note</button>
+              <button type="submit" class="btn btn-primary btn-sm">Add note</button>
             </form>
+            {% endif %}
           </div>
         </div>
       </div>
@@ -88,44 +142,90 @@
         <div class="panel">
           <div class="panel-head"><span class="panel-title">Details</span></div>
           <div class="panel-body">
-            <table style="width:100%;">
-              <tbody>
-                <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;width:110px;">Status</td><td>
-                  {% if incident.status == 'open' %}<span class="badge badge-red">Open</span>
-                  {% elif incident.status == 'investigating' or incident.status == 'in_progress' %}<span class="badge badge-amber">In Progress</span>
-                  {% elif incident.status == 'resolved' %}<span class="badge badge-green">Resolved</span>
-                  {% else %}<span class="badge badge-muted">{{ incident.status|title }}</span>{% endif %}
-                </td></tr>
-                <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Assigned To</td><td style="font-size:13px;">
-                  {% if incident.assigned_to %}{{ incident.assigned_to.get_full_name|default:incident.assigned_to.username }}{% else %}<span style="color:var(--muted)">Unassigned</span>{% endif %}
-                </td></tr>
-                <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Assigned To</td><td style="font-size:13px;">{% if incident.assigned_to %}{{ incident.assigned_to.get_full_name|default:incident.assigned_to.username }}{% else %}Unassigned{% endif %}</td></tr>
-                <tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Created</td><td style="font-size:13px;">{{ incident.created_at|date:"d M Y H:i" }}</td></tr>
-                {% if incident.resolved_at %}<tr><td style="color:var(--muted);font-size:12px;padding:7px 0;">Resolved</td><td style="font-size:13px;">{{ incident.resolved_at|date:"d M Y H:i" }}</td></tr>{% endif %}
-              </tbody>
-            </table>
+            <table class="kv" style="width:100%;"><tbody>
+              <tr><td>Status</td><td>
+                {% if incident.status == 'open' %}<span class="badge badge-red">Open</span>
+                {% elif incident.status == 'investigating' %}<span class="badge badge-amber">Investigating</span>
+                {% elif incident.status == 'contained' %}<span class="badge badge-purple">Contained</span>
+                {% elif incident.status == 'resolved' %}<span class="badge badge-green">Resolved</span>
+                {% else %}<span class="badge badge-muted">{{ incident.get_status_display }}</span>{% endif %}</td></tr>
+              <tr><td>Severity</td><td>{{ incident.get_severity_display }}</td></tr>
+              <tr><td>Category</td><td>{{ incident.get_category_display }}</td></tr>
+              <tr><td>Assigned to</td><td>{% if incident.assigned_to %}{{ incident.assigned_to.get_full_name|default:incident.assigned_to.username }}{% else %}<span style="color:var(--muted)">Unassigned</span>{% endif %}</td></tr>
+              <tr><td>Source IP</td><td>{% if incident.source_ip %}<code>{{ incident.source_ip }}</code>
+                <a href="{% url 'threat_intel' %}?q={{ incident.source_ip|urlencode }}" style="font-size:11px;margin-left:6px;">Look up ↗</a>{% else %}—{% endif %}</td></tr>
+              <tr><td>Affected host</td><td>{{ incident.affected_host|default:"—" }}</td></tr>
+              <tr><td>MITRE ATT&amp;CK</td><td>{% if incident.mitre_technique %}
+                <a href="https://attack.mitre.org/techniques/{{ incident.mitre_technique|cut:'.'|slice:':5' }}/" target="_blank" rel="noopener">{{ incident.mitre_technique }}</a>{% endif %}
+                {% if incident.mitre_tactic %}<div style="font-size:12px;color:var(--muted2);">{{ incident.mitre_tactic }}</div>{% endif %}
+                {% if not incident.mitre_tactic and not incident.mitre_technique %}—{% endif %}</td></tr>
+              {% if incident.wazuh_alert_id %}<tr><td>Wazuh alert</td><td><code>{{ incident.wazuh_alert_id }}</code></td></tr>{% endif %}
+              <tr><td>Created</td><td>{{ incident.created_at|date:"d M Y H:i" }}</td></tr>
+              <tr><td>Last updated</td><td>{{ incident.updated_at|date:"d M Y H:i" }}</td></tr>
+              {% if incident.resolved_at %}<tr><td>Resolved</td><td>{{ incident.resolved_at|date:"d M Y H:i" }}
+                <span style="font-size:11px;color:var(--muted);">({{ incident.created_at|timesince:incident.resolved_at }} to close)</span></td></tr>{% endif %}
+            </tbody></table>
+          </div>
+        </div>
+
+        {% if sla %}
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">SLA</span></div>
+          <div class="panel-body">
+            <table class="kv" style="width:100%;"><tbody>
+              <tr><td>Acknowledge by</td><td>{{ sla.ack_deadline|date:"d M H:i"|default:"—" }}
+                {% if sla.ack_met == True %}<span class="badge badge-green">Met</span>{% elif sla.ack_met == False %}<span class="badge badge-red">Breached</span>
+                {% elif sla.ack_deadline and sla.ack_deadline < now %}<span class="badge badge-red">Overdue</span>{% endif %}</td></tr>
+              <tr><td>Resolve by</td><td>{{ sla.resolve_deadline|date:"d M H:i"|default:"—" }}
+                {% if sla.resolve_met == True %}<span class="badge badge-green">Met</span>{% elif sla.resolve_met == False %}<span class="badge badge-red">Breached</span>
+                {% elif sla.resolve_deadline and sla.resolve_deadline < now and incident.status != 'resolved' %}<span class="badge badge-red">Overdue</span>{% endif %}</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if can_edit %}
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Assign</span></div>
+          <div class="panel-body">
+            <form method="post" style="display:flex;gap:8px;">
+              {% csrf_token %}<input type="hidden" name="action" value="assign">
+              <select name="user_id">
+                <option value="">— Unassigned —</option>
+                {% for tu in team %}
+                <option value="{{ tu.user.id }}" {% if incident.assigned_to_id == tu.user.id %}selected{% endif %}>{{ tu.user.get_full_name|default:tu.user.username }} · {{ tu.get_role_display }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-outline btn-sm">Save</button>
+            </form>
+            {% if incident.assigned_to_id != request.user.id %}
+            <form method="post" style="margin-top:8px;">{% csrf_token %}<input type="hidden" name="action" value="assign">
+              <input type="hidden" name="user_id" value="{{ request.user.id }}">
+              <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px;">Assign to me</button></form>
+            {% endif %}
           </div>
         </div>
 
         <div class="panel">
-          <div class="panel-head"><span class="panel-title">Reassign</span></div>
+          <div class="panel-head"><span class="panel-title">Edit details</span></div>
           <div class="panel-body">
             <form method="post">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="reassign">
-              <div class="form-group">
-                <label>Assign To</label>
-                <select name="assigned_to">
-                  <option value="">— Unassigned —</option>
-                  {% for tu in team_members %}
-                  <option value="{{ tu.user.id }}" {% if incident.assigned_to_id == tu.user.id %}selected{% endif %}>{{ tu.user.get_full_name|default:tu.user.username }}</option>
-                  {% endfor %}
-                </select>
+              {% csrf_token %}<input type="hidden" name="action" value="details">
+              <div class="grid-2" style="gap:10px;">
+                <div class="form-group"><label>Severity</label><select name="severity">
+                  {% for v, l in severities %}<option value="{{ v }}" {% if v == incident.severity %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label>Category</label><select name="category">
+                  {% for v, l in categories %}<option value="{{ v }}" {% if v == incident.category %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label>Source IP</label><input name="source_ip" value="{{ incident.source_ip|default:'' }}" placeholder="203.0.113.5"></div>
+                <div class="form-group"><label>Affected host</label><input name="affected_host" value="{{ incident.affected_host }}" maxlength="255"></div>
+                <div class="form-group"><label>MITRE tactic</label><input name="mitre_tactic" value="{{ incident.mitre_tactic }}" placeholder="Initial Access" maxlength="100"></div>
+                <div class="form-group"><label>MITRE technique</label><input name="mitre_technique" value="{{ incident.mitre_technique }}" placeholder="T1566.001" maxlength="100"></div>
               </div>
-              <button type="submit" class="btn btn-outline btn-sm">Update</button>
+              <button type="submit" class="btn btn-outline btn-sm">Save details</button>
             </form>
           </div>
         </div>
+        {% endif %}
       </div>
     </div>
   </div>

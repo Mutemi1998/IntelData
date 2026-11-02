@@ -200,41 +200,130 @@ def incidents_list(request):
 
 @login_required
 def incident_detail(request, pk):
+    from soc import permissions
     m = _tenant_or_403(request)
     incident = get_object_or_404(Incident, pk=pk, tenant=m.tenant)
+    can_edit = permissions.can(request, m, "incidents")
 
     if request.method == "POST":
+        if not can_edit:
+            messages.error(request, "Your role cannot change incidents.")
+            return redirect("incident_detail", pk=pk)
         action = request.POST.get("action")
+        status_labels = dict(Incident.STATUS_CHOICES)
+        events = []
+
         if action == "comment":
             body = request.POST.get("body", "").strip()
             if body:
-                IncidentComment.objects.create(
-                    incident=incident, author=request.user, body=body
-                )
-        elif action == "update_status":
+                IncidentComment.objects.create(incident=incident, author=request.user, body=body[:10000])
+                messages.success(request, "Note added.")
+        elif action == "status":
             new_status = request.POST.get("status")
-            if new_status in dict(Incident.STATUS_CHOICES):
-                if new_status == "resolved" and not incident.resolved_at:
-                    incident.resolved_at = timezone.now()
+            if new_status in status_labels and new_status != incident.status:
+                old = incident.status
                 incident.status = new_status
+                if new_status in ("resolved", "false_positive") and not incident.resolved_at:
+                    incident.resolved_at = timezone.now()
+                if new_status in ("open", "investigating", "contained"):
+                    incident.resolved_at = None
                 incident.save()
+                events.append(f"Status changed from {status_labels.get(old, old)} to {status_labels[new_status]}")
+                reason = request.POST.get("reason", "").strip()
+                if reason:
+                    events.append(f"Reason: {reason[:2000]}")
+                # The SLA tracker records first acknowledgement when status leaves "open".
+                try:
+                    sla = incident.sla
+                    if old == "open" and not sla.ack_at:
+                        sla.ack_at = timezone.now()
+                        sla.ack_met = bool(sla.ack_deadline and sla.ack_at <= sla.ack_deadline)
+                        sla.save(update_fields=["ack_at", "ack_met"])
+                    if new_status == "resolved" and sla.resolve_met is None and sla.resolve_deadline:
+                        sla.resolve_met = incident.resolved_at <= sla.resolve_deadline
+                        sla.save(update_fields=["resolve_met"])
+                except Exception:
+                    pass
         elif action == "assign":
-            user_id = request.POST.get("user_id")
-            from accounts.models import User
-            try:
-                incident.assigned_to = User.objects.get(pk=user_id)
+            uid = request.POST.get("user_id")
+            if not uid:
+                if incident.assigned_to_id:
+                    incident.assigned_to = None
+                    incident.save(update_fields=["assigned_to", "updated_at"])
+                    events.append("Unassigned")
+            else:
+                tu = TenantUser.objects.filter(tenant=m.tenant, user_id=uid).select_related("user").first()
+                if tu and tu.user_id != incident.assigned_to_id:
+                    incident.assigned_to = tu.user
+                    incident.save(update_fields=["assigned_to", "updated_at"])
+                    events.append(f"Assigned to {tu.user.get_full_name() or tu.user.username}")
+        elif action == "details":
+            changed = []
+            sev = request.POST.get("severity")
+            if sev in dict(Incident.SEVERITY_CHOICES) and sev != incident.severity:
+                changed.append(f"severity {incident.severity} → {sev}")
+                incident.severity = sev
+            cat = request.POST.get("category")
+            if cat in dict(Incident.CATEGORY_CHOICES) and cat != incident.category:
+                changed.append(f"category → {dict(Incident.CATEGORY_CHOICES)[cat]}")
+                incident.category = cat
+            for field, label, limit in (("affected_host", "affected host", 255), ("mitre_tactic", "MITRE tactic", 100),
+                                        ("mitre_technique", "MITRE technique", 100)):
+                val = request.POST.get(field, "").strip()[:limit]
+                if val != getattr(incident, field):
+                    changed.append(f"{label} → {val or '(none)'}")
+                    setattr(incident, field, val)
+            ip = request.POST.get("source_ip", "").strip()
+            if ip != (incident.source_ip or ""):
+                import ipaddress
+                try:
+                    incident.source_ip = str(ipaddress.ip_address(ip)) if ip else None
+                    changed.append(f"source IP → {ip or '(none)'}")
+                except ValueError:
+                    messages.error(request, f"{ip} is not a valid IP address.")
+            if changed:
                 incident.save()
-            except User.DoesNotExist:
-                pass
+                events.append("Updated " + ", ".join(changed))
+
+        for e in events:
+            IncidentComment.objects.create(incident=incident, author=request.user, body=f"[system] {e}")
+        if events:
+            AuditLog.objects.create(tenant=m.tenant, user=request.user,
+                                    action="incident_close" if incident.status in ("resolved", "false_positive")
+                                    and action == "status" else "incident_update",
+                                    detail=f"#{incident.pk}: {'; '.join(events)}"[:1000],
+                                    ip_address=request.META.get("REMOTE_ADDR"))
+            messages.success(request, events[0] + ".")
         return redirect("incident_detail", pk=pk)
 
-    team = TenantUser.objects.filter(tenant=m.tenant).select_related("user")
+    # Threat-intel enrichment for the incident's indicators.
+    intel = []
+    try:
+        from intergration.threat_intel import feeds
+        values = [v for v in (incident.source_ip, incident.affected_host) if v]
+        for value, entries in feeds.match_many(values).items():
+            verdict, score, reasons = feeds.verdict(entries)
+            intel.append({"value": value, "verdict": verdict, "score": score, "reasons": reasons[:6]})
+    except Exception:
+        pass
+
+    comments = incident.comments.select_related("author")
+    try:
+        sla = incident.sla
+    except Exception:
+        sla = None
     return render(request, "soc/incident_detail.html", {
-        "incident":  incident,
-        "comments":  incident.comments.all(),
+        "incident":   incident,
+        "comments":   comments,
         "membership": m,
-        "team":      team,
-        "statuses":  Incident.STATUS_CHOICES,
+        "team":       TenantUser.objects.filter(tenant=m.tenant).select_related("user"),
+        "statuses":   Incident.STATUS_CHOICES,
+        "severities": Incident.SEVERITY_CHOICES,
+        "categories": Incident.CATEGORY_CHOICES,
+        "can_edit":   can_edit,
+        "sla":        sla,
+        "intel":      intel,
+        "now":        timezone.now(),
     })
 
 
@@ -1382,6 +1471,12 @@ def _runner_context(request, m, categories):
     }
 
 
+def _wants_image(tool):
+    """True for tools whose target is a container image (e.g. Trivy), not a host or URL."""
+    cmd = f" {tool.command or ''} "
+    return tool.key == "trivy" or " image " in cmd or "container image" in (tool.target_hint or "").lower()
+
+
 def _launch_tool(request, m, categories):
     """Validate a POSTed tool run and start it in the background. Returns JSON."""
     from soc.models import ScannerTool
@@ -1403,6 +1498,11 @@ def _launch_tool(request, m, categories):
                              "level": "error"}, status=403)
 
     target = request.POST.get("target", "").strip() or tenant_config.default_target(tenant)
+    if _wants_image(tool) and "://" in target:
+        return JsonResponse({"ok": False, "level": "error",
+                             "message": f"{tool.name} scans container images (e.g. nginx:1.25 or "
+                                        f"ghcr.io/org/app:tag), not website URLs. Run it from Container "
+                                        f"Scans or enter an image name."}, status=400)
     options = tenant_config.scan_options(tenant, profile=request.POST.get("profile") or None)
     for opt in ("severity", "level", "risk", "port"):
         if request.POST.get(opt):
