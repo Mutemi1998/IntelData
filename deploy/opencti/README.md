@@ -13,10 +13,11 @@ Installed on the server in `/home/opencti-docker` (this folder is a copy, withou
     docker compose up -d
     docker compose ps
 
-OpenCTI listens on **127.0.0.1:4000 only** (not reachable from the internet).
-To open its own web UI from your computer, tunnel it:
-
-    ssh -L 4000:127.0.0.1:4000 root@<server>     # then browse http://localhost:4000
+OpenCTI listens on 127.0.0.1:4000; nginx publishes it over HTTPS at
+**https://199.231.191.239:4443** (`deploy/nginx-opencti.conf`, self-signed
+certificate, so the browser shows a warning the first time). `OPENCTI_BASE_URL`
+in `/home/opencti-docker/.env` must match that address. Platform admins get an
+"Open OpenCTI ↗" button on the OpenCTI Hub page (`OPENCTI_PUBLIC_URL` in the app's .env).
 
 Log in with `OPENCTI_ADMIN_EMAIL` / `OPENCTI_ADMIN_PASSWORD` from
 `/home/opencti-docker/.env` (root-only, generated on install).

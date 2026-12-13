@@ -179,6 +179,8 @@ WAZUH_AGENT_HOST = os.getenv("WAZUH_AGENT_HOST", "").strip()
 WAZUH_AGENT_VERSION = os.getenv("WAZUH_AGENT_VERSION", "4.9.2").strip()
 # Wazuh dashboard link shown to platform admins (it shows all tenants' data).
 WAZUH_DASHBOARD_URL = os.getenv("WAZUH_DASHBOARD_URL", "").strip()
+# OpenCTI web UI link shown to platform admins on the OpenCTI Hub page (deploy/nginx-opencti.conf).
+OPENCTI_PUBLIC_URL = os.getenv("OPENCTI_PUBLIC_URL", "").strip()
 
 # WhatsApp support number (international format, digits only) for the floating chat button.
 SUPPORT_WHATSAPP = os.getenv("SUPPORT_WHATSAPP", "254718696892").strip()

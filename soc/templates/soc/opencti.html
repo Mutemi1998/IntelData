@@ -36,6 +36,7 @@ table.oc-tbl td{padding:9px 14px;font-size:12.5px;vertical-align:top;}
     <div class="topbar-right">
       {% if connected %}<span class="dot dot-green"></span><span style="font-size:12px;color:var(--green);">Connected</span>
       {% else %}<span class="dot dot-red"></span><span style="font-size:12px;color:var(--red);">Not connected</span>{% endif %}
+      {% if is_platform and opencti_public_url %}<a href="{{ opencti_public_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open OpenCTI ↗</a>{% endif %}
       {% if is_platform %}<a href="{% url 'settings' %}?tab=integrations" class="btn btn-outline btn-sm">Configure</a>{% endif %}
     </div>
   </div>

@@ -2173,7 +2173,8 @@ def opencti_view(request):
     query = request.GET.get("q", "").strip()[:200]
     ctx = {"membership": m, "query": query, "connected": False, "error": None, "stats": {},
            "reports": [], "intrusion_sets": [], "results": [], "env_vulns": [], "version": "",
-           "is_platform": getattr(request.user, "is_platform_admin", False) or request.user.is_superuser}
+           "is_platform": getattr(request.user, "is_platform_admin", False) or request.user.is_superuser,
+           "opencti_public_url": getattr(settings_mod, "OPENCTI_PUBLIC_URL", "")}
 
     client = get_opencti_client()
     if client is None:
