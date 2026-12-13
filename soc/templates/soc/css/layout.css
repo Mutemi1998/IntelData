@@ -89,14 +89,4 @@ select option{background:var(--s2);}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
 .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
 @media(max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr;}}
-/* Phones: sidebar becomes icon-only so pages keep their width. */
-@media(max-width:760px){
-  .sidebar{width:56px;min-width:56px;}
-  .sidebar .nav-item{font-size:0;justify-content:center;padding:10px 0;position:relative;}
-  .sidebar .nav-badge{position:absolute;top:2px;right:4px;font-size:9px;}
-  .sidebar .sidebar-section,.sidebar .logo-name,.sidebar .logo-sub{display:none;}
-  .sidebar .sidebar-logo{justify-content:center;padding:14px 0;}
-  .sidebar .user-card > :not(:first-child){display:none;}
-  .topbar{padding:12px 14px;flex-wrap:wrap;}
-  .page{padding:14px;}
-}
+/* Phones: the sidebar becomes a slide-out drawer (templates/partials/ux.html). */

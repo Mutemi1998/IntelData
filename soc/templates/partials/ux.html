@@ -42,6 +42,14 @@ button.is-busy,input.is-busy{opacity:.6;cursor:progress;}
   .nav-toggle{display:flex;position:fixed;top:10px;left:10px;z-index:1001;width:40px;height:40px;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--border2,#334155);background:var(--s1,#0f172a);color:var(--text,#e2e8f0);cursor:pointer;}
   .sidebar{position:fixed !important;top:0;bottom:0;left:0;z-index:1000;width:264px !important;min-width:264px !important;transform:translateX(-105%);transition:transform .2s ease;box-shadow:8px 0 30px rgba(0,0,0,.4);}
   body.nav-open .sidebar{transform:none;}
+  .sidebar-logo{padding-left:62px !important;justify-content:flex-start !important;}
+  /* the drawer always shows labels, even with the "compact sidebar" preference */
+  .sidebar.compact .nav-item{font-size:13px !important;justify-content:flex-start !important;padding:9px 16px !important;}
+  .sidebar.compact .nav-badge{position:static !important;font-size:10px !important;}
+  .sidebar.compact .sidebar-section,.sidebar.compact .logo-name,.sidebar.compact .logo-sub{display:block !important;}
+  .sidebar.compact .user-card > :not(:first-child){display:block !important;}
+  .sidebar.compact .nav-search{justify-content:flex-start;margin:12px 12px 4px;width:calc(100% - 24px);}
+  .sidebar.compact .nav-search span,.sidebar.compact .nav-search kbd{display:inline;}
   .nav-scrim{position:fixed;inset:0;background:rgba(2,6,23,.55);z-index:999;display:none;}
   body.nav-open .nav-scrim{display:block;}
   .app,.page{height:auto !important;min-height:100vh;overflow:visible !important;}
