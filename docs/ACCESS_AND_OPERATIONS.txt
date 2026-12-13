@@ -1,0 +1,80 @@
+INTELDATA SOC PLATFORM - ACCESS & OPERATIONS GUIDE
+==================================================
+Server: 199.231.191.239            Last updated: 2026-12-13
+No passwords are written in this file. Commands below show where to read them (run as root).
+
+1. WEB ADDRESSES
+----------------
+  IntelData platform (HTTPS) ...... https://199.231.191.239:8443
+  IntelData platform (HTTP) ....... http://199.231.191.239:8080
+  OpenCTI threat intel ............ https://199.231.191.239:4443
+  Wazuh dashboard ................. https://199.231.191.239:5443
+
+  All HTTPS sites use the same self-signed certificate: the browser warns the
+  first time; choose "Advanced -> Proceed" to continue.
+  In IntelData, platform admins get "Open OpenCTI" (OpenCTI Hub page) and
+  "Wazuh Dashboard" (sidebar) links. Tenant users do not, because those tools
+  show every tenant's data.
+
+2. LOGINS
+---------
+  OpenCTI admin
+      grep -E "OPENCTI_ADMIN_(EMAIL|PASSWORD)" /home/opencti-docker/.env
+
+  Wazuh dashboard
+      soc-admin    full access
+      soc-analyst  read-only
+      grep -E "SOC_(ADMIN|ANALYST)_PASSWORD" /home/wazuh-docker/single-node/.env
+
+  Service accounts (do not give to people)
+      admin, kibanaserver   Wazuh internal
+      inteldata             read-only indexer account used by the platform
+      wazuh, wazuh-wui      Wazuh API (wazuh-wui is used by the platform)
+      All in /home/wazuh-docker/single-node/.env (root-only).
+
+  The old Wazuh default passwords and demo users were removed on 2026-12-13.
+
+3. NETWORK EXPOSURE
+-------------------
+  Public:          80, 443, 8080, 8443 (IntelData), 4443 (OpenCTI),
+                   5443 (Wazuh dashboard), 1514/1515 tcp + 514 udp (Wazuh agents)
+  Localhost only:  9200 (Wazuh indexer), 55000 (Wazuh API),
+                   4000 (OpenCTI), 5601 (Wazuh dashboard), 8001 (app)
+
+4. WHERE THINGS RUN
+-------------------
+  IntelData app ....... systemd service "inteldata" (gunicorn), code /home/inteldata
+  PostgreSQL .......... docker container inteldata-pg
+  Wazuh ............... /home/wazuh-docker/single-node (docker compose)
+  OpenCTI ............. /home/opencti-docker (docker compose)
+  nginx sites ......... /etc/nginx/sites-enabled/ (copies in deploy/)
+
+5. COMMON TASKS
+---------------
+  Push code to GitHub (needs your GitHub username + personal access token):
+      git -C /home/inteldata push -u origin finalize-soc-platform
+
+  Deploy a code change:
+      cd /home/inteldata
+      /home/env/bin/python manage.py migrate_schemas --shared
+      systemctl restart inteldata
+
+  Restart / check Wazuh or OpenCTI:
+      cd /home/wazuh-docker/single-node && docker compose ps     (or: docker compose up -d)
+      cd /home/opencti-docker && docker compose ps
+
+  Change a Wazuh dashboard password or add a user:
+      see deploy/wazuh/README.md
+
+  OpenCTI setup, connectors and upgrades:
+      see deploy/opencti/README.md
+
+  Reload nginx after changing a site:
+      nginx -t && systemctl reload nginx
+
+6. INTEGRATIONS (IntelData -> Settings -> Integrations)
+-------------------------------------------------------
+  Wazuh (API) ............. https://127.0.0.1 : 55000, user wazuh-wui
+  Wazuh Indexer (alerts) .. https://127.0.0.1 : 9200,  user inteldata
+  OpenCTI ................. http://127.0.0.1:4000, token = OPENCTI_ADMIN_TOKEN
+                            from /home/opencti-docker/.env

@@ -4,6 +4,12 @@ Installed on the server in `/home/wazuh-docker/single-node` (official wazuh-dock
 All passwords live in `/home/wazuh-docker/single-node/.env` (root-only, `chmod 600`);
 `docker-compose.yml` only references them (`${...}`). Never commit that file.
 
+## Network exposure
+
+Only the agent ports are public: 1514/tcp (events), 1515/tcp (enrollment), 514/udp (syslog).
+The API (55000) and indexer (9200) are published on 127.0.0.1 only in `docker-compose.yml`
+(Docker port publishing bypasses ufw, so binding to localhost is what closes them).
+
 ## Dashboard
 
 https://199.231.191.239:5443 — nginx (`deploy/nginx-wazuh-dashboard.conf`) proxies to the
