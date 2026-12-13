@@ -1893,6 +1893,10 @@ def _launch_tool(request, m, categories):
         command = command.strip()
         if command == (tool.command or "").strip():
             command = None
+        elif not permissions.can(request, m, "manage_tools"):
+            return JsonResponse({"ok": False, "level": "error",
+                                 "message": "Custom commands are limited to IntelData administrators. "
+                                            "Reset the command to the saved one and run again."}, status=403)
         elif len(command) > 4000:
             return JsonResponse({"ok": False, "message": "Command is too long.", "level": "error"}, status=400)
     try:
@@ -2787,7 +2791,9 @@ def settings_view(request):
 
         # ── Scanner tools ───────────────────────────────────────────────────
         if action in ("save_tool", "delete_tool", "reset_tool", "toggle_tool"):
-            permissions.require(request, m, "manage_tools")
+            # Turning a tool on/off for this tenant is a tenant setting; changing
+            # what a tool runs is platform-admin only (see permissions.py).
+            permissions.require(request, m, "settings" if action == "toggle_tool" else "manage_tools")
             key = P.get("key", "").strip()
             # Platform admins may edit the platform default; everyone else edits
             # (or creates) a copy that applies to their tenant only.
@@ -3100,6 +3106,7 @@ def settings_view(request):
         "perm_table":             permissions.permission_table(),
         "can_manage_users":       permissions.can(request, m, "manage_users"),
         "can_manage_tools":       permissions.can(request, m, "manage_tools"),
+        "can_toggle_tools":       permissions.can(request, m, "settings"),
         "is_platform":            is_platform,
         "scan_config":            scan_config,
         "profiles":               ScanSchedule.PROFILE_CHOICES,

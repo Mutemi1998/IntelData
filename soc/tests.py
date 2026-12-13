@@ -412,3 +412,43 @@ class UXRegressionTests(Base):
             html = self.client.get("/monitoring/").content.decode()
         self.assertIn("web-1", html)
         self.assertNotIn("someone-elses-box", html)
+
+
+@mock.patch("subscriptions.utils.tenant_has_service", return_value=True)
+class ScannerToolLockdownTests(Base):
+    """Scanner tools run Docker on IntelData's servers: only platform admins may change them."""
+
+    def setUp(self):
+        from soc.models import ScannerTool
+        self.admin = User.objects.create_user(username="tad2", password="x")
+        TenantUser.objects.create(tenant=self.tenant, user=self.admin, role="tenant_admin")
+        self.tool = ScannerTool.objects.create(key="nmaptest", name="Nmap test", category="recon",
+                                               image="instrumentisto/nmap:latest", command="-sT {host}",
+                                               runner="docker", builtin=False, enabled=True)
+        self.client.force_login(self.admin)
+
+    def test_tenant_admin_cannot_create_or_edit_tools(self, _svc):
+        from soc.models import ScannerTool
+        self.client.post("/settings/", {"action": "save_tool", "is_new": "1", "key": "evil", "name": "Evil",
+                                        "image": "alpine", "command": "sh -c id"})
+        self.assertFalse(ScannerTool.objects.filter(key="evil").exists())
+        self.client.post("/settings/", {"action": "save_tool", "key": "nmaptest",
+                                        "image": "alpine", "command": "sh -c id"})
+        self.assertFalse(ScannerTool.objects.filter(key="nmaptest", tenant=self.tenant).exists())
+        self.assertEqual(ScannerTool.objects.get(pk=self.tool.pk).image, "instrumentisto/nmap:latest")
+
+    def test_tenant_admin_can_still_toggle_a_tool(self, _svc):
+        from soc import tenant_config
+        self.client.post("/settings/", {"action": "toggle_tool", "key": "nmaptest"})
+        self.assertIn("nmaptest", tenant_config.get(self.tenant, "scan_config")["disabled_tools"])
+
+    def test_custom_command_rejected_for_tenant_users(self, _svc):
+        with mock.patch("soc.scan_runner.run_scan_async") as run:
+            r = self.client.post("/api/tools/run/", {"tool": "nmaptest", "target": "example.com",
+                                                     "page": "vuln_scan", "command": "--script evil {host}"})
+            self.assertEqual(r.status_code, 403)
+            run.assert_not_called()
+
+    def test_role_table_has_no_tool_editing(self, _svc):
+        from soc.permissions import ROLE_PERMS
+        self.assertFalse(any("manage_tools" in perms for perms in ROLE_PERMS.values()))

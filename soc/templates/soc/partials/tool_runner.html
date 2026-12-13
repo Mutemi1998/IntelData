@@ -94,16 +94,21 @@
     </div>
 
     <details class="tr-cmd" id="trCmdBox">
-      <summary>Command — edit for this run</summary>
+      <summary>{% if runner_can_manage %}Command — edit for this run{% else %}Command{% endif %}</summary>
       <div style="font-size:11px;color:var(--muted);margin:8px 0;">
-        Arguments passed to <code id="trImage"></code>. Changes here apply to this run only{% if runner_can_manage %};
-        to change the saved default, edit the tool in <a href="{% url 'settings' %}?tab=tools">Settings → Scanner Tools</a>{% endif %}.
+        {% if runner_can_manage %}
+        Arguments passed to <code id="trImage"></code>. Changes here apply to this run only;
+        to change the saved default, edit the tool in <a href="{% url 'settings' %}?tab=tools">Settings → Scanner Tools</a>.
         Click a placeholder to insert it:
+        {% else %}
+        Arguments passed to <code id="trImage"></code>. Tool commands are managed by IntelData;
+        use the scan options above to adjust a run.
+        {% endif %}
       </div>
-      <div id="trPh" style="margin-bottom:6px;"></div>
-      <textarea name="command" id="trCommand" spellcheck="false" {% if not runner_can_run %}readonly{% endif %}></textarea>
+      <div id="trPh" style="margin-bottom:6px;{% if not runner_can_manage %}display:none;{% endif %}"></div>
+      <textarea name="command" id="trCommand" spellcheck="false" {% if not runner_can_manage %}readonly{% endif %}></textarea>
       <div style="display:flex;gap:8px;margin-top:8px;">
-        <button type="button" class="btn btn-outline btn-sm" id="trReset">Reset to saved</button>
+        {% if runner_can_manage %}<button type="button" class="btn btn-outline btn-sm" id="trReset">Reset to saved</button>{% endif %}
         <button type="button" class="btn btn-outline btn-sm" id="trPreview">Preview full command</button>
       </div>
       <pre class="tr-pre" id="trPreviewOut" style="display:none;"></pre>
@@ -185,7 +190,7 @@
       ta.focus();
     }));
 
-    document.getElementById('trReset').addEventListener('click', () => { if (current) document.getElementById('trCommand').value = current.command; });
+    document.getElementById('trReset') && document.getElementById('trReset').addEventListener('click', () => { if (current) document.getElementById('trCommand').value = current.command; });
     document.getElementById('trPreview').addEventListener('click', () => {
       const fd = new FormData(form);
       const out = document.getElementById('trPreviewOut');

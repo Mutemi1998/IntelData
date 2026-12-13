@@ -10,12 +10,15 @@ PERMISSIONS = [
     ("run_scans",     "Run scans & tools"),
     ("manage_users",  "Manage users"),
     ("settings",      "Change settings"),
-    ("manage_tools",  "Edit tool commands"),
+    ("manage_tools",  "Edit scanner tools & commands (IntelData staff only)"),
 ]
 
+# "manage_tools" is deliberately in no tenant role: scanner tools are Docker
+# images + commands that run on IntelData's own servers, so only platform
+# admins (who pass every check in can()) may create, edit or override them.
 ROLE_PERMS = {
-    "tenant_admin": {"view", "incidents", "run_scans", "manage_users", "settings", "manage_tools"},
-    "soc_manager":  {"view", "incidents", "run_scans", "manage_users", "settings", "manage_tools"},
+    "tenant_admin": {"view", "incidents", "run_scans", "manage_users", "settings"},
+    "soc_manager":  {"view", "incidents", "run_scans", "manage_users", "settings"},
     "soc_analyst":  {"view", "incidents", "run_scans"},
     "tenant_user":  {"view", "incidents"},
     "readonly":     {"view"},

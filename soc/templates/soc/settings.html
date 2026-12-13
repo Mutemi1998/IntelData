@@ -600,7 +600,7 @@
                 <div class="icard-desc" style="font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px;" title="{{ row.t.image }} {{ row.t.command }}">{{ row.t.image|default:"API" }} {{ row.t.command|truncatechars:60 }}</div>
               </div>
               <span class="status-dot {% if row.avail.available %}dot-active{% else %}dot-unconfigured{% endif %}" title="{{ row.avail.hint }}" style="margin-left:auto;"></span>
-              {% if can_manage_tools %}
+              {% if can_toggle_tools %}
               <form method="post" action="{% url 'settings' %}?tab=tools" onclick="event.stopPropagation()" style="margin:0;">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_tool">
