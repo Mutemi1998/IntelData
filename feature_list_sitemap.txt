@@ -1,0 +1,562 @@
+================================================================================
+  INTELDATA SOC PLATFORM — SITEMAP & FEATURE LIST
+  As seen by a Super Admin (Platform Admin + Django staff/superuser)
+  Generated: 2026-11-02   (branch: finalize-soc-platform)
+================================================================================
+
+WHO IS "SUPER ADMIN"?
+  A user with is_platform_admin = True (and/or is_superuser / is_staff).
+  - Passes every role permission check (view, incidents, run_scans,
+    manage_users, settings, manage_tools) in every organisation.
+  - Sees two extra sidebar sections: "Management" and "Platform Admin".
+  - Can "act as" any organisation (tenant) from Accounts & Approvals, so every
+    tenant page below shows that organisation's data.
+  - Sees the Wazuh Dashboard link (it shows all tenants' data, so only
+    platform admins get it) and the Django Admin link.
+
+LEGEND
+  [NAV]  = link in the left sidebar
+  [SUB]  = page reached from inside another page
+  [DL]   = file download
+  [API]  = JSON endpoint (used by pages / external automation)
+  [PUB]  = public, no login needed
+  (token) = also accepts "Authorization: Token <api-token>" header
+
+
+================================================================================
+  1. SIDEBAR NAVIGATION (top to bottom, Super Admin view)
+================================================================================
+
+  OVERVIEW
+    Dashboard ............................ /
+  SECURITY
+    Alerts (badge: open alerts) .......... /alerts/
+    Incidents ............................ /incidents/
+    Threat Intel ......................... /threat-intel/
+    OpenCTI Hub .......................... /opencti/
+    Vuln Scanner ......................... /vuln-scan/
+    Vuln Management ...................... /vuln-management/
+  SERVICES
+    Monitoring ........................... /monitoring/
+    Endpoint Agents ...................... /intergration/agents/
+    Brand Protection ..................... /brand-protection/
+    Patch Management ..................... /patch-management/
+    Container Scans ...................... /container-scans/
+    Backup ............................... /backup/
+  REPORTS
+    Reports .............................. /reports/
+    Audit Log ............................ /audit-log/
+  MANAGEMENT  (tenant admin, SOC manager, platform admin)
+    Users ................................ /users/
+  PLATFORM ADMIN  (platform admin only)
+    Accounts & Approvals (badge: pending)  /accounts/platform/
+    Wazuh Dashboard ↗ (external) ......... $WAZUH_DASHBOARD_URL (if set)
+    Django Admin ......................... /admin/  (staff only)
+  PLATFORM
+    Settings ............................. /settings/
+  FOOTER
+    User card (name, "Platform Admin · <acting organisation>")
+    Sign out ............................. /accounts/logout/
+
+
+================================================================================
+  2. FULL SITEMAP (tree)
+================================================================================
+
+  /                                   Dashboard                          [NAV]
+  ├── /doc/                           Platform guide / user manual       [PUB]
+  │
+  ├── /accounts/
+  │   ├── login/                      Sign in                            [PUB]
+  │   ├── register/                   Create account + organisation      [PUB]
+  │   ├── logout/                     Sign out
+  │   ├── pending/                    Awaiting-approval page
+  │   └── platform/                   Accounts & Approvals (super admin) [NAV]
+  │
+  ├── /alerts/                        Alerts (Wazuh Indexer) — filter, acknowledge,
+  │                                   create incident; badge = new medium+ in 24 h [NAV]
+  ├── /incidents/                     Incident register                  [NAV]
+  │   ├── new/                        Create incident                    [SUB]
+  │   └── <id>/                       Incident detail / workflow         [SUB]
+  │
+  ├── /threat-intel/                  Threat Intelligence                [NAV]
+  │   ├── ?tab=overview | feed | exposure | kev | watchlist | sources
+  │   ├── blocklist/ip.txt            Blocklist: IPs & networks          [DL]
+  │   ├── blocklist/<type>.txt        Blocklist: high-conf IPs, domains,
+  │   │                               URLs, hashes                       [DL]
+  │   └── watchlist.csv               IOC watchlist export               [DL]
+  │
+  ├── /opencti/                       OpenCTI Hub (self-hosted OpenCTI 7) [NAV]
+  │   └── ?q=                         Search the OpenCTI knowledge base
+  ├── /vuln-scan/                     Vulnerability Scanner              [NAV]
+  ├── /vuln-management/               Vulnerability Management           [NAV]
+  │   ├── ?status=&severity=&target=&tool=&assignee=&overdue=&kev=&q=&sort=
+  │   └── export.csv                  Tracked vulnerabilities (filtered) [DL]
+  ├── /monitoring/                    Monitoring                         [NAV]
+  │
+  ├── /intergration/
+  │   ├── agents/                     Endpoint Agents (Wazuh)            [NAV]
+  │   ├── agents/<agent_id>/          Agent detail: vulnerabilities, SCA, inventory &
+  │   │                               network (IPs), rootcheck, FIM, alerts, details [SUB]
+  │   ├── agents/<agent_id>/remove/   Remove agent (action)
+  │   ├── agents/assign/              Assign agent to tenant (action)
+  │   ├── enroll/                     Enroll an agent                    [SUB]
+  │   ├── enroll/generate/            Generate one-time install command
+  │   ├── enroll/script/              Install script (Linux/Win/macOS)   [DL]
+  │   ├── enroll/register/            Agent self-registration callback
+  │   ├── status/                     Platform Wazuh health              [API]
+  │   ├── api/agents/                 Agents list                        [API]
+  │   ├── api/alerts/                 Wazuh alerts                       [API]
+  │   └── api/summary/                Agent/alert summary                [API]
+  │
+  ├── /brand-protection/              Brand Protection findings          [NAV]
+  │   └── settings/                   Brand Protection settings          [SUB]
+  │
+  ├── /patch-management/              Patch Management                   [NAV]
+  ├── /container-scans/               Container Scans (Trivy)            [NAV]
+  ├── /backup/                        Backup Management                  [NAV]
+  │
+  ├── /reports/                       Reports                            [NAV]
+  │   ├── generate/                   Build a report (view/download)
+  │   ├── <id>/<fmt>/                 Saved report (view/pdf/xlsx/csv/json) [DL]
+  │   ├── export/incidents.csv        Incidents CSV                      [DL]
+  │   └── export/vulnerabilities.csv  Vulnerabilities CSV                [DL]
+  │
+  ├── /audit-log/                     Audit Log                          [NAV]
+  ├── /users/                         User Management                    [NAV]
+  ├── /settings/                      Platform Settings                  [NAV]
+  │   ├── ?tab=integrations
+  │   ├── ?tab=users
+  │   ├── ?tab=scans
+  │   ├── ?tab=tools
+  │   ├── ?tab=system
+  │   └── ?tab=prefs
+  │
+  ├── /api/                           JSON API
+  │   ├── alerts/                     SIEM alerts                (token) [API]
+  │   ├── risk-score/                 Tenant risk score          (token) [API]
+  │   ├── monitors/                   Monitor check status       (token) [API]
+  │   ├── scan-status/                Scan/tool run status       (token) [API]
+  │   ├── scans/export/               Export selected runs (CSV/XLSX/PDF/
+  │   │                               JSON/raw txt)                      [DL]
+  │   ├── tools/run/                  Launch a scanner tool              [API]
+  │   ├── tools/preview/              Preview a tool's full command      [API]
+  │   ├── threat-intel/feed/          Live indicator feed (paged)        [API]
+  │   └── threat-intel/status/        Feed sync status                   [API]
+  │
+  ├── /subscriptions/
+  │   ├── billing/                    Billing & Subscription
+  │   ├── billing/checkout/<plan>/    Stripe checkout
+  │   ├── billing/success/            Checkout success
+  │   ├── billing/portal/             Stripe customer portal ("Manage billing")
+  │   ├── webhook/stripe/             Stripe webhook                     [PUB]
+  │   ├── upgrade/<plan>/             Change plan (action)
+  │   ├── services/<id>/add/          Add an add-on service (action)
+  │   ├── services/<id>/remove/       Remove an add-on service (action)
+  │   └── plans/ | current/ | catalog/   → aliases of billing/
+  │
+  ├── /customers/                     Organisation settings (legacy page,
+  │   │                               linked from /doc/, not in sidebar)
+  │   └── brand-protection/           Brand protection mock-up (legacy,
+  │                                   shows sample data, not in sidebar)
+  │
+  └── /admin/                         Django Admin                       [NAV]
+
+
+================================================================================
+  3. PAGE-BY-PAGE FEATURE LIST
+================================================================================
+
+--------------------------------------------------------------------------------
+ DASHBOARD   /
+--------------------------------------------------------------------------------
+ Home screen; the organisation's security posture at a glance.
+  - Buttons: "+ New Incident", "Export Report".
+  - KPI tiles: Open Incidents, Monitor Issues (hosts down / total), Brand
+    Alerts (monitored domains), Patch Missing (endpoints unpatched).
+  - Recent Alerts table (severity, description, agent, time) from Wazuh.
+  - Team Members panel.
+  - Monitoring Status (hosts down / total monitored).
+  - Backup Status (jobs with failures).
+  - IOC Watchlist Hits (last 24 hours).
+  - Optional auto-refresh (set in Settings → Preferences).
+
+--------------------------------------------------------------------------------
+ ALERTS   /alerts/
+--------------------------------------------------------------------------------
+ Security events from every source (Wazuh agents, scanners, threat feeds).
+  - Filters: severity (Critical/High/Medium/Low), status (Open/Investigating/
+    Resolved).
+  - Stat cards: needs immediate attention, requires review, unresolved,
+    resolved in last 24h.
+  - Alert Queue table: title, source, severity, status, time.
+  - Per-alert actions: Investigate (turn into incident), Resolve.
+  - Optional sound on critical alerts; page size from Preferences.
+
+--------------------------------------------------------------------------------
+ INCIDENTS   /incidents/   ·   /incidents/new/   ·   /incidents/<id>/
+--------------------------------------------------------------------------------
+ Track security issues from detection to resolution.
+  List:
+  - Counters: Open, In Progress, Resolved, Total.
+  - Incident Register: title, priority (P1–P4), status, assignee, created.
+  Create:
+  - Title, description, severity, assign to a team member.
+  Detail:
+  - Status workflow: Open → Investigating → Contained → Resolved, plus Reopen
+    and False positive.
+  - Threat-intel box: known-indicator verdict and risk score /100.
+  - Timeline with notes ("Add note").
+  - Details: status, severity, category, assignee, source IP (with "Look up"),
+    affected host, MITRE ATT&CK tactic/technique, linked Wazuh alert.
+  - SLA tracking: acknowledge-by and resolve-by deadlines, Met / Breached /
+    Overdue.
+  - Assign, "Assign to me", "Edit details".
+  - Status changes and updates notify the team (email/Slack/PagerDuty/webhook).
+
+--------------------------------------------------------------------------------
+ THREAT INTELLIGENCE   /threat-intel/
+--------------------------------------------------------------------------------
+ Live threat feeds matched against everything in your environment.
+  Header:
+  - Live indicator count and feed health; "↻ Sync feeds" (auto hourly).
+  - "⬇ Export" menu: blocklists (IPs & networks, high-confidence IPs,
+    domains, URLs, file hashes), Your exposure CSV, Your watchlist CSV,
+    Threat intelligence report.
+  Investigate (search bar):
+  - Look up any IP, domain, URL, hash or CVE (auto-detect; defanged input like
+    hxxp://evil[.]com works).
+  - Result: risk score /100, "why" explanation, feed matches (severity,
+    confidence), where it appears in your environment, links to look it up
+    elsewhere.
+  - CVE results: CISA KEV status, fix deadline, ransomware use, required
+    action, EPSS exploit probability, NVD CVSS & publish date.
+  - Bulk check: up to 200 indicators at once, CSV export of results.
+  - "+ Add to watchlist" from any result.
+  Tabs:
+  - Overview: KPIs (exposure, exploited CVEs new in 30 days / in your scans,
+    live indicators +24h, watchlist sightings, feeds healthy), top exposure,
+    new indicators last 14 days chart, latest exploited vulnerabilities, top
+    threats, indicators by type and by source.
+  - Live feed: live threat activity filtered by type (IPs, networks, domains,
+    URLs, hashes) and feed, auto-refresh, "Load more".
+  - Your exposure ("Threats in your environment"): alerts, incidents, scans,
+    findings, domains, monitors, endpoints and watchlist checked against
+    every feed. Filter by verdict / type. Actions: Investigate, Create
+    incident, Dismiss (reason, 7/30/90 days or until restored, note).
+    Dismissed list with Restore.
+  - Exploited CVEs: CISA KEV catalogue, "In my scans" filter, product,
+    vulnerability, added, fix-by, NVD link.
+  - Watchlist: IOC watchlist with feed matches and 30-day sightings;
+    "+ Add indicator", "⇪ Import" (paste or .txt/.csv upload), Pause/Resume,
+    Remove.
+  - Sources: feed status and last sync; "Deeper lookups" with optional API
+    keys (VirusTotal, AbuseIPDB, GreyNoise, Shodan, OTX, URLScan, MISP,
+    OpenCTI); Blocklist downloads.
+  Built-in feeds: Feodo Tracker, Emerging Threats, OpenPhish, Spamhaus DROP,
+    blocklist.de, Tor exit nodes, CISA KEV; with an abuse.ch key: ThreatFox,
+    URLhaus, MalwareBazaar.
+
+--------------------------------------------------------------------------------
+ OPENCTI HUB   /opencti/
+--------------------------------------------------------------------------------
+ Data pulled from a connected OpenCTI instance.
+  - Connection status; "Configure" → Settings if not connected.
+  - Counts: Reports, Indicators, Threat Actors, Malware.
+  - Recent Reports (name, TLP, published).
+  - Recent Indicators (indicator, pattern, score).
+
+--------------------------------------------------------------------------------
+ VULNERABILITY SCANNER   /vuln-scan/
+--------------------------------------------------------------------------------
+ Active scanning of your websites, servers and networks.
+  - Docker status and number of tools available; legal notice.
+  - Step 1: choose one or more tools ("Select all ready", "Clear",
+    "⚙ Manage tools").
+  - Step 2: target and options — profile (Quick / Standard / Deep), SQLMap
+    level & risk, port.
+  - Editable command for this run only, clickable placeholders, "Reset to
+    saved", "Preview full command".
+  - ▶ Run; live progress.
+  - Run History: tool, target, status, Crit/High/Med/Low/Total, when; click a
+    row for details; download selected as CSV, Excel, PDF, JSON or raw .txt;
+    "Full reports →".
+  Vulnerability tools: Nuclei, Nikto, OWASP ZAP, SQLMap, testssl.sh, Trivy,
+    OpenVAS.
+  Recon tools: Subfinder, httpx, Naabu, Katana, dnsx, tlsx, Nmap.
+
+--------------------------------------------------------------------------------
+ MONITORING   /monitoring/
+--------------------------------------------------------------------------------
+ Infrastructure health and uptime.
+  - Buttons: "+ Enroll agent", "🖥 Agents", "Wazuh dashboard ↗",
+    "↻ Refresh checks", "⤓ Sync Kuma" (Uptime Kuma), "⚙ Settings".
+  - KPIs: Hosts Up (% available), Active Alerts, Services Monitored, Uptime
+    (24h avg).
+  - Wazuh Agents table (status, last keepalive).
+  - Service Checks: add/delete your own checks (name, target, type); status
+    Up / Down / Degraded with latency.
+  - Active alerts table.
+  - Prometheus: targets up, firing alerts, CPU/RAM/disk, scrape targets.
+  - Netdata: live nodes and alarms.  Zabbix: hosts and active triggers.
+  - Monitoring tool runner: HTTP check, Port check, TLS certificate check,
+    DNS check, Ping, Traceroute (mtr), HTTP headers & redirects, Certificate
+    expiry, Domain expiry (RDAP), Mail server check (SMTP/IMAP).
+
+--------------------------------------------------------------------------------
+ ENDPOINT AGENTS   /intergration/agents/   (+ detail, enroll)
+--------------------------------------------------------------------------------
+ Wazuh agents enrolled for the organisation.
+  - Counters: Total, Active, Disconnected, Never Connected.
+  - Agents table (name, status, last seen) with Remove.
+  - Link to Wazuh dashboard.
+  Agent detail: status, version, last seen, recent alerts (rule, level,
+    description), "Open in Wazuh dashboard", "Remove agent".
+  Enroll an agent: shows manager address and ports; generates a one-time,
+    1-hour install command for Linux, Windows or macOS that adds the machine
+    to the organisation's Wazuh group; Copy button.
+
+--------------------------------------------------------------------------------
+ BRAND PROTECTION   /brand-protection/
+--------------------------------------------------------------------------------
+ Find look-alike domains, phishing and brand abuse.
+  - Quick Domain Check: PhishTank, WHOIS (registrar/created/country) and
+    Certificate Transparency results instantly.
+  - KPIs: Critical Risk, High Risk, Domains Monitored, Takedown Requested.
+  - Run Domain Scan: dnstwist typosquat discovery for your brand domain.
+  - Integration status cards with "Configure all".
+  - Discovered Domains table: domain, fuzzer type, DNS A / MX, country, risk,
+    status, first seen; set status (New, Monitoring, Confirmed Abuse,
+    Takedown Requested, Taken Down, False Positive).
+  - Brand tool runner: dnstwist, dnstwist (mail), dnstwist (new
+    registrations), dnstwist (cloned sites), CT log search, CT keyword
+    search, urlscan.io search, AlienVault OTX URLs, RDAP/WHOIS lookup,
+    Email spoofing check (DMARC/SPF).
+
+ BRAND PROTECTION SETTINGS   /brand-protection/settings/
+  - Summary: Active Threats, Spoofed Domains, Dark Web, Social Media.
+  - Brand identity: company name, primary + extra domains, keywords,
+    executive names.
+  - Domain monitoring toggles: typosquatting, homoglyph, newly registered
+    domains, CT logs, phishing page detection; TLD watchlist.
+  - Dark web: credential leaks, brand mentions, data for sale, source code
+    leaks; email domains to watch.
+  - Social media: impersonation accounts, scam campaigns, logo/trademark
+    misuse; platforms to watch.
+  - App stores: Google Play, Apple App Store, third-party APK sites.
+  - Alerts: threshold, digest frequency (real-time/hourly/daily/weekly),
+    email, Slack, webhook.
+  - Adding a domain can auto-run dnstwist (see Settings → Scans).
+
+--------------------------------------------------------------------------------
+ PATCH MANAGEMENT   /patch-management/
+--------------------------------------------------------------------------------
+ Patch and CVE compliance pulled from Wazuh agents.
+  - "Scan for Updates" / "Sync from Wazuh".
+  - KPIs: Critical Patches, Important, Pending, Applied (30d).
+  - Patch Queue: host, compliance (Patched / Missing / Pending Reboot /
+    Unknown), open CVEs, SCA (CIS benchmark) score, last sync.
+
+--------------------------------------------------------------------------------
+ CONTAINER SCANS   /container-scans/
+--------------------------------------------------------------------------------
+ Docker image vulnerability scanning with Trivy.
+  - "Scan Image" (e.g. nginx:latest).
+  - KPIs: Critical Vulns, High, Images Scanned, Clean Images.
+  - Scan History: image, Crit/High/Med/Low/Total, status (Clean / Vulnerable
+    / Failed / Scanning), scanned time, error details.
+
+--------------------------------------------------------------------------------
+ BACKUP MANAGEMENT   /backup/
+--------------------------------------------------------------------------------
+ Track backup jobs and data protection.
+  - "Trigger Backup"; add / delete jobs; mark a restore as verified.
+  - KPIs: Successful (7d), Failed (7d), Total Size, Last Backup.
+  - Backup Jobs (job, schedule, last run, status) and Recent Backup Runs
+    (started, duration, size, result).
+
+--------------------------------------------------------------------------------
+ REPORTS   /reports/   (+ /reports/generate/, /reports/<id>/<fmt>/)
+--------------------------------------------------------------------------------
+ Build, download and schedule security reports.
+  - KPIs: Reports Generated, This Month, Active Schedules, Report Types.
+  - Build a report: 1) choose type, 2) filters (period / from date, status,
+    tool, search, severity, include raw tool output), 3) View or download.
+  - Report types: Executive summary, Incident report, SLA compliance,
+    Vulnerability & scan results, SIEM alert report, Endpoint inventory,
+    Compliance & patching, Brand protection, Uptime & monitoring, Container
+    security, Threat intelligence, Threat intel watchlist, Backup status,
+    Audit log.
+  - Formats: on-screen view (printable), PDF, Excel, CSV, JSON.
+  - Scheduled email reports: report, frequency, period covered, format,
+    recipients; Send now, Pause/Resume, Delete; next/last sent.
+  - Report history: saved copies, re-download, delete.
+  - Quick exports: incidents.csv, vulnerabilities.csv.
+
+--------------------------------------------------------------------------------
+ AUDIT LOG   /audit-log/
+--------------------------------------------------------------------------------
+ Who did what and when (compliance evidence).
+  - Filter by action (Login, Alert, Incident, Scan, Config Change) and user.
+  - Activity Log: time, user, action, resource, details; paginated.
+
+--------------------------------------------------------------------------------
+ USER MANAGEMENT   /users/
+--------------------------------------------------------------------------------
+ Manage the organisation's team.
+  - Add / invite a user by email and role (seat limit from the plan).
+  - Team members: user, email, role, status, added; change role; remove.
+  - Roles: Tenant Admin, SOC Manager, SOC Analyst, Tenant User, Read Only.
+
+--------------------------------------------------------------------------------
+ SETTINGS   /settings/
+--------------------------------------------------------------------------------
+ Tab: INTEGRATIONS — API keys and endpoints, saved platform-wide (super admin
+   and tenant admin). Each card: base URL, port, username, password, token,
+   enabled, status (Active / Error / Saved / Not set).
+   - SIEM: Wazuh, Elastic Security, Splunk, Graylog, Security Onion, Suricata,
+     Zeek, Sigma Rules, Google SecOps (Chronicle), Microsoft Sentinel.
+   - Threat Intel: VirusTotal, Shodan, GreyNoise, AbuseIPDB, AlienVault OTX,
+     URLScan.io, MISP, OpenCTI, Censys, ThreatFox, Pulsedive.
+   - Vulnerability: Nuclei, OWASP ZAP, OpenVAS/GVM, Nikto, Trivy, Nmap,
+     Tenable Nessus, WPScan, Semgrep, Qualys.
+   - Monitoring: Uptime Kuma, Netdata, Grafana, Zabbix, Prometheus, Nagios,
+     Checkmk, Datadog, LibreNMS, Cacti.
+   - Incident Response: TheHive, Shuffle SOAR, Cortex, Velociraptor,
+     DFIR-IRIS, Timesketch, PagerDuty, Opsgenie, Slack, Jira.
+   - Brand Protection: dnstwist, CertStream/CT, PhishTank, OpenPhish,
+     URLhaus, WHOIS XML API, URLScan.io (Brand), PhishStats, Spur, RDAP.
+ Tab: USER MANAGEMENT — invite/add user (seats used), team members with role
+   update and remove, Role Permissions matrix.
+ Tab: SCAN MANAGEMENT —
+   - Vulnerability Scan Defaults: profile, default target, threads, timeout.
+   - Scheduled Scans: tool, target, frequency, profile; pause/resume/delete;
+     next run (runs via cron every 15 min).
+   - Brand Protection Scans: auto-scan new brand domains; PhishTank check on
+     discovery.
+   - Alert Thresholds & Suppression: auto-create incident at severity ≥ X;
+     de-duplicate window (minutes) per tool + target.
+ Tab: SCANNER TOOLS — every tool runs in a throwaway sandboxed Docker
+   container.
+   - Turn each tool on/off for the tenant; "+ Add tool" (custom).
+   - Edit: key, name, icon, category (Vulnerability / Recon / Brand
+     Protection / Monitoring = which page it shows on), tags, description,
+     target hint, Docker image, command with placeholders, output parser,
+     finding severity, timeout, memory limit, output dir, env vars,
+     read-only filesystem, preview command.
+   - Save for "This tenant only" or "All tenants (platform default)" —
+     platform scope is super-admin only; "Off platform-wide" switch.
+   - Reset to default; Delete.
+ Tab: SYSTEM —
+   - Platform info: tenant, schema, your role, team size, active
+     integrations, version.
+   - Data Retention: days to keep alerts, audit log, scan results (Save &
+     Apply).
+   - Recent Audit Log snapshot → full log.
+   - Danger Zone: Purge All Alert Data; Clear All Scan History.
+ Tab: PREFERENCES —
+   - Alert Notifications: email, Slack webhook, PagerDuty key, generic JSON
+     webhook, minimum incident severity; "Send test notification".
+   - Display & UI: auto-refresh (manual/30s/1m/5m), alerts per page, sound
+     on critical alerts, compact sidebar.
+   - Automated Reports: weekly SOC digest, monthly executive summary,
+     vulnerability scan digest; recipients.
+   - API Access: API token (copy / regenerate) for read-only endpoints using
+     "Authorization: Token <token>".
+
+--------------------------------------------------------------------------------
+ ACCOUNTS & APPROVALS   /accounts/platform/   (SUPER ADMIN ONLY)
+--------------------------------------------------------------------------------
+ Platform-wide customer and user management.
+  - Awaiting approval: new sign-ups can't use the platform until approved;
+    Approve (starts the 14-day trial) or Reject.
+  - Organisations: name, owner, users, status, subscription, registered;
+    Approve / Revoke / Reject; "Open" = act as that organisation (all tenant
+    pages then show its data); "Current" marks the one you're acting as.
+  - All user accounts: every login (including platform admins), organisation
+    & role, type (Platform admin / Customer), joined, last login,
+    Active/Disabled; Enable / Disable.
+  - Link to Django admin.
+
+--------------------------------------------------------------------------------
+ WAZUH DASHBOARD ↗   (external, SUPER ADMIN ONLY)
+--------------------------------------------------------------------------------
+  - Opens the Wazuh web UI in a new tab; shows every tenant's agents/alerts.
+
+--------------------------------------------------------------------------------
+ DJANGO ADMIN   /admin/   (SUPER ADMIN / STAFF ONLY)
+--------------------------------------------------------------------------------
+ Low-level data management for every model:
+  - Accounts: Users, Tenant users (memberships).
+  - Customers: Tenants, Tenant settings.
+  - Integrations: Platform integrations, Tenant Wazuh groups.
+  - SOC: Incidents, Incident comments, SLA policies, Incident SLAs, SIEM
+    alerts, Vuln scans, Scan schedules, Container scans, Brand domains,
+    Monitor checks, Patch status, Backup jobs, Tenant risk scores, IOC
+    watchlist, Threat feed entries, Audit log.
+  - Subscriptions: Services, Subscription plans, Subscriptions,
+    Subscription services (add-ons).
+
+--------------------------------------------------------------------------------
+ BILLING & SUBSCRIPTION   /subscriptions/billing/
+--------------------------------------------------------------------------------
+  - Current subscription: plan, status (Active / Trial), renews/ends, users
+    used / limit, incidents.
+  - Available plans: monthly / yearly (2 months free); Upgrade / Switch /
+    Choose (Stripe checkout, or instant "demo mode" without Stripe keys).
+  - "Manage billing →" Stripe portal (cards, invoices).
+  - Add-on services: add / remove.
+
+--------------------------------------------------------------------------------
+ PUBLIC / ACCOUNT PAGES
+--------------------------------------------------------------------------------
+  - /accounts/login/     Sign in.
+  - /accounts/register/  Create account: name, username, organisation, work
+                         email, phone, password, terms. Notifies platform
+                         admins of the sign-up.
+  - /accounts/pending/   "Awaiting approval" / "Access not approved" page with
+                         "Check again" and "Sign out".
+  - /doc/                IntelData SOC Guide: getting started, every page
+                         explained, agent enrolment, billing, platform-admin
+                         section.
+
+--------------------------------------------------------------------------------
+ LEGACY PAGES (reachable by URL, not in the sidebar)
+--------------------------------------------------------------------------------
+  - /customers/  Organisation settings: profile, billing & subscription (KES
+    pricing, add-ons, invoices), Wazuh agent install commands and defaults,
+    vulnerability scan engine/schedule/scope, brand protection settings,
+    users, integrations, notifications. Linked from /doc/.
+  - /customers/brand-protection/  Brand-protection dashboard mock-up
+    (sample data: spoofed domains, dark web, social, app stores, takedown
+    tracker, credential leaks).
+
+
+================================================================================
+  4. BACKGROUND JOBS (cron / manage.py commands — no UI link)
+================================================================================
+  run_scheduled_scans      Launch scheduled scans that are due (every 15 min).
+  send_scheduled_reports   Email scheduled reports that are due.
+  send_soc_reports         Weekly / monthly SOC summary emails.
+  sync_threat_feeds        Sync public threat-intelligence feeds (hourly).
+  apply_retention          Apply per-tenant data retention limits.
+  sync_wazuh_groups        Ensure every tenant has its own Wazuh group.
+  configure_builtin_tools  Register keyless / Docker tools as integrations.
+  pull_scanner_images      Pre-pull scanner Docker images.
+  bootstrap_platform       Create public tenant, catalogue, plans, admin user.
+
+
+================================================================================
+  5. ROLE PERMISSIONS (for reference)
+================================================================================
+                       View  Incidents  Run scans  Manage users  Settings  Edit tools
+  Platform admin        ✓        ✓          ✓           ✓           ✓          ✓   (+ all tenants)
+  Tenant Admin          ✓        ✓          ✓           ✓           ✓          ✓
+  SOC Manager           ✓        ✓          ✓           ✓           ✓          ✓
+  SOC Analyst           ✓        ✓          ✓           -           -          -
+  Tenant User           ✓        ✓          -           -           -          -
+  Read Only             ✓        -          -           -           -          -
+
+  Super-admin-only: Accounts & Approvals, act-as any organisation, Wazuh
+  Dashboard link, Django Admin, platform-wide scanner tool defaults.
+================================================================================

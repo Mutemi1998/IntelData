@@ -1,215 +1,234 @@
 {% extends "base.html" %}
-{% block title %}Incident #{{ incident.pk }} — IntelData SOC{% endblock %}
+{% load static %}
+{% block title %}Incident #{{ incident.id }} — IntelData SOC{% endblock %}
 {% block content %}
 <style>
 {% include "soc/css/soc_vars.css" %}
-.page{display:flex;min-height:100vh;}
-.sidebar{width:220px;background:var(--s1);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;bottom:0;left:0;z-index:100;overflow-y:auto;}
-.main{margin-left:220px;flex:1;display:flex;flex-direction:column;}
-.topbar{height:56px;background:var(--s1);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 28px;gap:16px;position:sticky;top:0;z-index:50;}
-.content{padding:28px;flex:1;}
-.sidebar-logo{padding:20px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;}
-.logo-icon{width:32px;height:32px;background:linear-gradient(135deg,#3b82f6,#6366f1);border-radius:7px;display:flex;align-items:center;justify-content:center;}
-.logo-name{font-size:15px;font-weight:700;}.logo-sub{font-size:9px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);}
-.sidebar-section{padding:10px 10px 4px;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);}
-.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:1px 8px;border-radius:8px;color:var(--muted2);transition:background .15s,color .15s;font-size:13px;font-weight:500;text-decoration:none;position:relative;}
-.nav-item:hover{background:var(--s2);color:var(--text);}
-.nav-item.active{background:rgba(59,130,246,.12);color:var(--accent);}
-.sidebar-bottom{margin-top:auto;padding:12px 8px;border-top:1px solid var(--border);}
-.user-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;}
-.avatar{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;}
-.user-name{font-size:13px;font-weight:600;color:var(--text);}.user-role{font-size:11px;color:var(--muted);}
-.topbar-title{font-size:16px;font-weight:700;}
-.topbar-right{margin-left:auto;display:flex;align-items:center;gap:12px;}
-.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;border:1px solid var(--border2);background:var(--s2);color:var(--muted2);cursor:pointer;font-size:12px;font-family:inherit;text-decoration:none;}
-.btn:hover{background:var(--s3);color:var(--text);}
-.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);}
-.layout{display:grid;grid-template-columns:1fr 320px;gap:20px;}
-.card{background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px;}
-.card-title{font-size:14px;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
-.meta-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;}
-.meta{font-size:11px;color:var(--muted2);background:var(--s2);padding:4px 10px;border-radius:6px;}
-.sev{font-size:10px;font-weight:700;padding:3px 10px;border-radius:5px;letter-spacing:.5px;}
-.sev.critical{background:rgba(239,68,68,.15);color:var(--red);}
-.sev.high{background:rgba(245,158,11,.15);color:var(--amber);}
-.sev.medium{background:rgba(59,130,246,.15);color:var(--accent);}
-.sev.low{background:rgba(16,185,129,.15);color:var(--green);}
-.status-tag{font-size:10px;font-weight:700;padding:3px 10px;border-radius:5px;text-transform:uppercase;}
-.status-open{background:rgba(239,68,68,.1);color:var(--red);}
-.status-investigating{background:rgba(245,158,11,.1);color:var(--amber);}
-.status-contained{background:rgba(59,130,246,.1);color:var(--accent);}
-.status-resolved{background:rgba(16,185,129,.1);color:var(--green);}
-.status-false_positive{background:rgba(100,116,139,.1);color:var(--muted);}
-.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;}
-.field label{font-size:11px;font-weight:600;color:var(--muted2);}
-.field input,.field textarea,.field select{background:var(--s2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:9px 12px;font-size:13px;font-family:inherit;width:100%;}
-.field textarea{resize:vertical;min-height:70px;}
-.field select{appearance:none;}
-.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--accent);}
-.timeline{display:flex;flex-direction:column;gap:10px;}
-.timeline-item{display:flex;gap:12px;}
-.tl-avatar{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#3b82f6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0;}
-.tl-body{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;flex:1;}
-.tl-meta{font-size:11px;color:var(--muted);margin-bottom:4px;}
-.tl-text{font-size:13px;}
+{% include "soc/css/layout.css" %}
+.kv td{padding:7px 0;font-size:13px;vertical-align:top;}
+.kv td:first-child{color:var(--muted);font-size:12px;width:120px;}
+.tl{position:relative;padding-left:18px;}
+.tl::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--border);}
+.tl-item{position:relative;padding:8px 0 12px;}
+.tl-item::before{content:"";position:absolute;left:-17px;top:13px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--s1);}
+.tl-item.sys::before{background:var(--muted);}
+.tl-item.sys .tl-body{color:var(--muted);font-style:italic;}
+.tl-head{display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:3px;}
+.tl-body{color:var(--muted2);font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+.flow{display:flex;gap:6px;flex-wrap:wrap;}
+.step{flex:1;min-width:90px;text-align:center;font-size:11px;padding:6px 4px;border-radius:6px;background:var(--s2);color:var(--muted);border:1px solid var(--border);}
+.step.done{color:var(--green);border-color:rgba(16,185,129,.35);}
+.step.now{color:var(--accent);border-color:var(--accent);font-weight:700;}
 </style>
-
-<div class="page">
+<div class="app">
 {% include "soc/partials/sidebar.html" %}
-<main class="main">
+<div class="main">
   <div class="topbar">
-    <a href="{% url 'incidents' %}" class="btn">← Back</a>
-    <div class="topbar-title">Incident #{{ incident.pk }}</div>
-    <div class="topbar-right">
-      <span class="sev {{ incident.severity }}">{{ incident.get_severity_display }}</span>
-      <span class="status-tag status-{{ incident.status }}">{{ incident.get_status_display }}</span>
+    <div>
+      <a href="{% url 'incidents' %}" style="color:var(--muted);font-size:13px;text-decoration:none;">← Incidents</a>
+      <div class="topbar-title" style="margin-top:2px;">Incident #{{ incident.id }} · {{ incident.title|truncatechars:70 }}</div>
     </div>
+    {% if can_edit %}
+    <div class="topbar-right">
+      {% if incident.status == "open" %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="investigating" class="btn btn-primary btn-sm">🔎 Start investigating</button></form>
+      {% elif incident.status == "investigating" %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="contained" class="btn btn-outline btn-sm" style="color:var(--amber);">🛡 Mark contained</button>
+          <button name="status" value="resolved" class="btn btn-primary btn-sm">✓ Resolve</button></form>
+      {% elif incident.status == "contained" %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="resolved" class="btn btn-primary btn-sm">✓ Resolve</button></form>
+      {% else %}
+        <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="status">
+          <button name="status" value="open" class="btn btn-outline btn-sm">↺ Reopen</button></form>
+      {% endif %}
+      {% if incident.status != "false_positive" and incident.status != "resolved" %}
+        <form method="post" style="display:inline;" onsubmit="var r=prompt('Why is this a false positive?');if(r===null)return false;this.reason.value=r;">
+          {% csrf_token %}<input type="hidden" name="action" value="status"><input type="hidden" name="reason">
+          <button name="status" value="false_positive" class="btn btn-outline btn-sm" style="color:var(--muted);">False positive</button></form>
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
 
-  <div class="content">
-    <div class="layout">
-      {# Left: main detail + timeline #}
-      <div>
-        <div class="card">
-          <h2 style="font-size:18px;font-weight:700;margin-bottom:10px;">{{ incident.title }}</h2>
-          <div class="meta-row">
-            <span class="meta">{{ incident.get_category_display }}</span>
-            {% if incident.affected_host %}<span class="meta">{{ incident.affected_host }}</span>{% endif %}
-            {% if incident.source_ip %}<span class="meta">{{ incident.source_ip }}</span>{% endif %}
-            {% if incident.mitre_tactic %}<span class="meta" style="color:var(--purple);">{{ incident.mitre_tactic }}</span>{% endif %}
-            {% if incident.mitre_technique %}<span class="meta" style="color:var(--purple);">{{ incident.mitre_technique }}</span>{% endif %}
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="panel-body">
+        <div class="flow">
+          {% with s=incident.status %}
+          <div class="step {% if s == 'open' %}now{% else %}done{% endif %}">1 · Open</div>
+          <div class="step {% if s == 'investigating' %}now{% elif s == 'contained' or s == 'resolved' %}done{% endif %}">2 · Investigating</div>
+          <div class="step {% if s == 'contained' %}now{% elif s == 'resolved' %}done{% endif %}">3 · Contained</div>
+          <div class="step {% if s == 'resolved' %}now{% endif %}">4 · Resolved</div>
+          {% if s == 'false_positive' %}<div class="step now" style="color:var(--muted);border-color:var(--border2);">False positive</div>{% endif %}
+          {% endwith %}
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="align-items:start;">
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">{{ incident.title }}</span>
+            {% if incident.severity == 'critical' %}<span class="badge badge-red">Critical</span>
+            {% elif incident.severity == 'high' %}<span class="badge badge-amber">High</span>
+            {% elif incident.severity == 'medium' %}<span class="badge badge-blue">Medium</span>
+            {% else %}<span class="badge badge-muted">{{ incident.get_severity_display }}</span>{% endif %}
           </div>
-          {% if incident.description %}
-          <p style="font-size:13px;line-height:1.7;color:var(--muted2);">{{ incident.description }}</p>
-          {% endif %}
-          <div style="margin-top:14px;font-size:11px;color:var(--muted);">
-            Detected: {{ incident.detected_at|date:"d M Y H:i"|default:"Unknown" }} ·
-            Created: {{ incident.created_at|date:"d M Y H:i" }}
-            {% if incident.resolved_at %} · Resolved: {{ incident.resolved_at|date:"d M Y H:i" }}{% endif %}
+          <div class="panel-body">
+            <p style="color:var(--muted2);line-height:1.6;margin:0;">{{ incident.description|default:"No description."|linebreaksbr }}</p>
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-title">Timeline</div>
-          <div class="timeline">
-            <div class="timeline-item">
-              <div class="tl-avatar">SYS</div>
-              <div class="tl-body">
-                <div class="tl-meta">System · {{ incident.created_at|date:"d M Y H:i" }}</div>
-                <div class="tl-text">Incident created with severity <strong>{{ incident.get_severity_display }}</strong>.</div>
-              </div>
-            </div>
-            {% for c in comments %}
-            <div class="timeline-item">
-              <div class="tl-avatar">{{ c.author.get_full_name|default:c.author.username|slice:":2"|upper }}</div>
-              <div class="tl-body">
-                <div class="tl-meta">{{ c.author.get_full_name|default:c.author.username }} · {{ c.created_at|date:"d M Y H:i" }}</div>
-                <div class="tl-text">{{ c.body }}</div>
-              </div>
+        {% if intel %}
+        <div class="panel" style="border-color:rgba(239,68,68,.35);">
+          <div class="panel-head"><span class="panel-title">Threat intelligence</span><span class="badge badge-red">Known indicator</span></div>
+          <div class="panel-body">
+            {% for i in intel %}
+            <div style="margin-bottom:10px;">
+              <code>{{ i.value }}</code>
+              <span class="badge {% if i.verdict == 'malicious' %}badge-red{% else %}badge-amber{% endif %}">{{ i.verdict|title }} · {{ i.score }}/100</span>
+              <ul style="margin:6px 0 0 18px;padding:0;font-size:12px;color:var(--muted2);">{% for r in i.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
             </div>
             {% endfor %}
           </div>
-
-          <form method="post" style="margin-top:16px;">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="comment">
-            <div class="field">
-              <textarea name="body" placeholder="Add a comment or investigation note…" required></textarea>
-            </div>
-            <button type="submit" class="btn primary" style="margin-top:4px;">Add comment</button>
-          </form>
         </div>
-      </div>
+        {% endif %}
 
-      {# Right: actions sidebar #}
-      <div>
-        <div class="card">
-          <div class="card-title">Update status</div>
-          <form method="post">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="update_status">
-            <div class="field">
-              <select name="status">
-                {% for val, label in statuses %}
-                <option value="{{ val }}" {% if incident.status == val %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-              </select>
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Timeline</span><span style="font-size:11px;color:var(--muted);">{{ comments|length }} entr{{ comments|length|pluralize:"y,ies" }}</span></div>
+          <div class="panel-body">
+            <div class="tl">
+              <div class="tl-item sys">
+                <div class="tl-head"><strong>Created</strong><span style="color:var(--muted);margin-left:auto;">{{ incident.created_at|date:"d M Y H:i" }}</span></div>
+                <div class="tl-body">{% if incident.detected_at %}Detected {{ incident.detected_at|date:"d M Y H:i" }}.{% endif %} Category: {{ incident.get_category_display }}.</div>
+              </div>
+              {% for c in comments %}
+              {% with sys=c.body|slice:":8" %}
+              <div class="tl-item {% if sys == '[system]' %}sys{% endif %}">
+                <div class="tl-head">
+                  <strong>{{ c.author.get_full_name|default:c.author.username|default:"System" }}</strong>
+                  <span style="color:var(--muted);margin-left:auto;" title="{{ c.created_at|date:'d M Y H:i' }}">{{ c.created_at|timesince }} ago</span>
+                </div>
+                <div class="tl-body">{% if sys == '[system]' %}{{ c.body|slice:"9:" }}{% else %}{{ c.body }}{% endif %}</div>
+              </div>
+              {% endwith %}
+              {% endfor %}
             </div>
-            <button type="submit" class="btn primary" style="width:100%;">Save status</button>
-          </form>
-        </div>
 
-        <div class="card">
-          <div class="card-title">Assign to</div>
-          <form method="post">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="assign">
-            <div class="field">
-              <select name="user_id">
-                <option value="">Unassigned</option>
-                {% for tm in team %}
-                <option value="{{ tm.user.pk }}" {% if incident.assigned_to_id == tm.user.pk %}selected{% endif %}>
-                  {{ tm.user.get_full_name|default:tm.user.username }} ({{ tm.get_role_display }})
-                </option>
-                {% endfor %}
-              </select>
-            </div>
-            <button type="submit" class="btn" style="width:100%;">Assign</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Playbook — {{ incident.get_category_display }}</div>
-          <div style="font-size:12px;color:var(--muted2);line-height:1.7;">
-            {% if incident.category == "intrusion" %}
-            <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px;">
-              <li>Isolate the affected host from the network.</li>
-              <li>Capture memory dump and disk image for forensics.</li>
-              <li>Identify the attack vector (phishing, exploit, bruteforce).</li>
-              <li>Reset all credentials for affected accounts.</li>
-              <li>Patch the exploited vulnerability before reconnecting.</li>
-              <li>Notify relevant stakeholders and document the timeline.</li>
-            </ol>
-            {% elif incident.category == "malware" %}
-            <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px;">
-              <li>Quarantine the infected endpoint immediately.</li>
-              <li>Submit a sample to VirusTotal or your AV vendor.</li>
-              <li>Identify all hosts the malware has spread to.</li>
-              <li>Remove malware using AV/EDR tooling.</li>
-              <li>Restore from clean backup if necessary.</li>
-              <li>Block associated IOCs at the perimeter.</li>
-            </ol>
-            {% elif incident.category == "phishing" %}
-            <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px;">
-              <li>Pull and preserve the original email headers.</li>
-              <li>Identify all recipients of the phishing message.</li>
-              <li>Check if any credentials or data were submitted.</li>
-              <li>Force password resets for affected users.</li>
-              <li>Block sender domain and URLs at email gateway.</li>
-              <li>Send awareness communication to all users.</li>
-            </ol>
-            {% elif incident.category == "brand_abuse" %}
-            <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px;">
-              <li>Capture screenshots and WHOIS for the abusive domain.</li>
-              <li>Submit takedown request to registrar and/or hosting provider.</li>
-              <li>Report phishing page to Google Safe Browsing and browsers.</li>
-              <li>Notify affected customers if credentials may have been collected.</li>
-              <li>Monitor for new variants via dnstwist.</li>
-            </ol>
-            {% else %}
-            <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px;">
-              <li>Assess the scope and impact of the incident.</li>
-              <li>Preserve all relevant evidence and logs.</li>
-              <li>Contain or mitigate the immediate threat.</li>
-              <li>Identify and remediate the root cause.</li>
-              <li>Document findings and close the incident.</li>
-            </ol>
+            {% if can_edit %}
+            <form method="post" style="margin-top:14px;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="comment">
+              <div class="form-group">
+                <label>Add a note</label>
+                <textarea name="body" required placeholder="Findings, actions taken, evidence, next steps…"></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Add note</button>
+            </form>
             {% endif %}
           </div>
         </div>
       </div>
+
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Details</span></div>
+          <div class="panel-body">
+            <table class="kv" style="width:100%;"><tbody>
+              <tr><td>Status</td><td>
+                {% if incident.status == 'open' %}<span class="badge badge-red">Open</span>
+                {% elif incident.status == 'investigating' %}<span class="badge badge-amber">Investigating</span>
+                {% elif incident.status == 'contained' %}<span class="badge badge-purple">Contained</span>
+                {% elif incident.status == 'resolved' %}<span class="badge badge-green">Resolved</span>
+                {% else %}<span class="badge badge-muted">{{ incident.get_status_display }}</span>{% endif %}</td></tr>
+              <tr><td>Severity</td><td>{{ incident.get_severity_display }}</td></tr>
+              <tr><td>Category</td><td>{{ incident.get_category_display }}</td></tr>
+              <tr><td>Assigned to</td><td>{% if incident.assigned_to %}{{ incident.assigned_to.get_full_name|default:incident.assigned_to.username }}{% else %}<span style="color:var(--muted)">Unassigned</span>{% endif %}</td></tr>
+              <tr><td>Source IP</td><td>{% if incident.source_ip %}<code>{{ incident.source_ip }}</code>
+                <a href="{% url 'threat_intel' %}?q={{ incident.source_ip|urlencode }}" style="font-size:11px;margin-left:6px;">Look up ↗</a>{% else %}—{% endif %}</td></tr>
+              <tr><td>Affected host</td><td>{{ incident.affected_host|default:"—" }}</td></tr>
+              <tr><td>MITRE ATT&amp;CK</td><td>{% if incident.mitre_technique %}
+                <a href="https://attack.mitre.org/techniques/{{ incident.mitre_technique|cut:'.'|slice:':5' }}/" target="_blank" rel="noopener">{{ incident.mitre_technique }}</a>{% endif %}
+                {% if incident.mitre_tactic %}<div style="font-size:12px;color:var(--muted2);">{{ incident.mitre_tactic }}</div>{% endif %}
+                {% if not incident.mitre_tactic and not incident.mitre_technique %}—{% endif %}</td></tr>
+              {% if incident.wazuh_alert_id %}<tr><td>Wazuh alert</td><td><code>{{ incident.wazuh_alert_id }}</code></td></tr>{% endif %}
+              <tr><td>Created</td><td>{{ incident.created_at|date:"d M Y H:i" }}</td></tr>
+              <tr><td>Last updated</td><td>{{ incident.updated_at|date:"d M Y H:i" }}</td></tr>
+              {% if incident.resolved_at %}<tr><td>Resolved</td><td>{{ incident.resolved_at|date:"d M Y H:i" }}
+                <span style="font-size:11px;color:var(--muted);">({{ incident.created_at|timesince:incident.resolved_at }} to close)</span></td></tr>{% endif %}
+            </tbody></table>
+          </div>
+        </div>
+
+        {% if sla %}
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">SLA</span></div>
+          <div class="panel-body">
+            <table class="kv" style="width:100%;"><tbody>
+              <tr><td>Acknowledge by</td><td>{{ sla.ack_deadline|date:"d M H:i"|default:"—" }}
+                {% if sla.ack_met == True %}<span class="badge badge-green">Met</span>{% elif sla.ack_met == False %}<span class="badge badge-red">Breached</span>
+                {% elif sla.ack_deadline and sla.ack_deadline < now %}<span class="badge badge-red">Overdue</span>{% endif %}</td></tr>
+              <tr><td>Resolve by</td><td>{{ sla.resolve_deadline|date:"d M H:i"|default:"—" }}
+                {% if sla.resolve_met == True %}<span class="badge badge-green">Met</span>{% elif sla.resolve_met == False %}<span class="badge badge-red">Breached</span>
+                {% elif sla.resolve_deadline and sla.resolve_deadline < now and incident.status != 'resolved' %}<span class="badge badge-red">Overdue</span>{% endif %}</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if can_edit %}
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Assign</span></div>
+          <div class="panel-body">
+            <form method="post" style="display:flex;gap:8px;">
+              {% csrf_token %}<input type="hidden" name="action" value="assign">
+              <select name="user_id">
+                <option value="">— Unassigned —</option>
+                {% for tu in team %}
+                <option value="{{ tu.user.id }}" {% if incident.assigned_to_id == tu.user.id %}selected{% endif %}>{{ tu.user.get_full_name|default:tu.user.username }} · {{ tu.get_role_display }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-outline btn-sm">Save</button>
+            </form>
+            {% if incident.assigned_to_id != request.user.id %}
+            <form method="post" style="margin-top:8px;">{% csrf_token %}<input type="hidden" name="action" value="assign">
+              <input type="hidden" name="user_id" value="{{ request.user.id }}">
+              <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px;">Assign to me</button></form>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Edit details</span></div>
+          <div class="panel-body">
+            <form method="post">
+              {% csrf_token %}<input type="hidden" name="action" value="details">
+              <div class="grid-2" style="gap:10px;">
+                <div class="form-group"><label>Severity</label><select name="severity">
+                  {% for v, l in severities %}<option value="{{ v }}" {% if v == incident.severity %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label>Category</label><select name="category">
+                  {% for v, l in categories %}<option value="{{ v }}" {% if v == incident.category %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label>Source IP</label><input name="source_ip" value="{{ incident.source_ip|default:'' }}" placeholder="203.0.113.5"></div>
+                <div class="form-group"><label>Affected host</label><input name="affected_host" value="{{ incident.affected_host }}" maxlength="255"></div>
+                <div class="form-group"><label>MITRE tactic</label><input name="mitre_tactic" value="{{ incident.mitre_tactic }}" placeholder="Initial Access" maxlength="100"></div>
+                <div class="form-group"><label>MITRE technique</label><input name="mitre_technique" value="{{ incident.mitre_technique }}" placeholder="T1566.001" maxlength="100"></div>
+              </div>
+              <button type="submit" class="btn btn-outline btn-sm">Save details</button>
+            </form>
+          </div>
+        </div>
+        {% endif %}
+      </div>
     </div>
   </div>
-</main>
+</div>
 </div>
 {% endblock %}

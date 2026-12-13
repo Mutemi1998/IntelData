@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ report.title }} — IntelData SOC</title>
+<style>
+*{box-sizing:border-box;}
+body{margin:0;background:#f3f4f6;color:#111827;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+.bar{position:sticky;top:0;z-index:2;background:#0d131d;color:#e5e7eb;padding:10px 24px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.bar .sp{flex:1;}
+.bar a,.bar button{background:transparent;border:1px solid #334155;color:#e5e7eb;border-radius:6px;padding:5px 11px;font-size:12px;cursor:pointer;text-decoration:none;}
+.bar a.primary{background:#22d3ee;border-color:#22d3ee;color:#04121a;font-weight:600;}
+.doc{max-width:1200px;margin:24px auto;background:#fff;border-radius:10px;padding:32px 36px;box-shadow:0 1px 3px rgba(0,0,0,.08);}
+h1{font-size:24px;margin:0 0 4px;}
+.meta{color:#6b7280;margin-bottom:24px;}
+h2{font-size:16px;margin:28px 0 10px;padding-bottom:6px;border-bottom:2px solid #e5e7eb;}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;}
+.kpi{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;}
+.kpi .k{font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;}
+.kpi .v{font-size:15px;font-weight:700;margin-top:2px;word-break:break-word;}
+.tw{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{background:#1f2937;color:#fff;text-align:left;padding:7px 8px;font-weight:600;white-space:nowrap;position:sticky;top:0;}
+td{padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top;max-width:420px;word-break:break-word;}
+tr:nth-child(even) td{background:#f9fafb;}
+td.sev-critical{background:#f8d7da!important;font-weight:600;}
+td.sev-high{background:#fde2c8!important;font-weight:600;}
+td.sev-medium{background:#fff3cd!important;}
+td.sev-low{background:#d1e7dd!important;}
+td.sev-info{background:#e2e3e5!important;}
+.empty{color:#9ca3af;font-style:italic;}
+.note{color:#6b7280;font-size:11px;margin-top:6px;}
+.foot{margin-top:32px;color:#9ca3af;font-size:11px;border-top:1px solid #e5e7eb;padding-top:10px;}
+@media print{
+  body{background:#fff;}
+  .bar{display:none;}
+  .doc{box-shadow:none;margin:0;max-width:none;padding:0;}
+  th{position:static;}
+  tr{page-break-inside:avoid;}
+  @page{size:A4 landscape;margin:12mm;}
+}
+@media (max-width:640px){.doc{padding:18px 16px;margin:12px;}.bar{padding:10px 16px;}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a href="{% url 'reports' %}">← Reports</a>
+  <span class="sp"></span>
+  <button type="button" onclick="window.print()">🖨 Print</button>
+  {% if history_id %}
+  <a class="primary" href="{% url 'report_download' history_id 'pdf' %}">⬇ PDF</a>
+  <a href="{% url 'report_download' history_id 'xlsx' %}">⬇ Excel</a>
+  <a href="{% url 'report_download' history_id 'csv' %}">⬇ CSV</a>
+  <a href="{% url 'report_download' history_id 'json' %}">⬇ JSON</a>
+  {% endif %}
+</div>
+<div class="doc">
+  <h1>{{ report.title }}</h1>
+  <div class="meta">{{ report.tenant }} · {{ report.period }}{% if report.filters %} · {{ report.filters }}{% endif %} · generated {{ report.generated_at }}</div>
+
+  <h2>Summary</h2>
+  <div class="kpis">
+    {% for row in report.summary %}<div class="kpi"><div class="k">{{ row.0 }}</div><div class="v">{{ row.1 }}</div></div>{% endfor %}
+  </div>
+
+  {% for s in report.sections %}
+  <h2>{{ s.title }} <span style="font-weight:400;color:#9ca3af;font-size:12px;">({{ s.rows|length }})</span></h2>
+  {% if s.rows %}
+  <div class="tw"><table>
+    <thead><tr>{% for c in s.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for r in s.rows|slice:":3000" %}
+      <tr>{% for v in r %}<td{% if v == "critical" or v == "high" or v == "medium" or v == "low" or v == "info" %} class="sev-{{ v }}"{% endif %}>{{ v|truncatechars:600 }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% if s.rows|length > 3000 %}<div class="note">Showing 3000 of {{ s.rows|length }} rows here; download Excel or CSV for everything.</div>{% endif %}
+  {% if s.note %}<div class="note">{{ s.note }}</div>{% endif %}
+  {% else %}<div class="empty">No data for this section.</div>{% endif %}
+  {% endfor %}
+
+  <div class="foot">IntelData SOC · Confidential — prepared for {{ report.tenant }}.</div>
+</div>
+</body>
+</html>

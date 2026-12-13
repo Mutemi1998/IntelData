@@ -1,0 +1,113 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IntelData SOC Guide</title>
+<style>
+:root{--bg:#0b1120;--card:#111a2e;--border:#1f2a44;--text:#e5e9f2;--muted:#94a3b8;--accent:#38bdf8;--warn:#f59e0b;}
+@media (prefers-color-scheme: light){:root{--bg:#f6f8fb;--card:#fff;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;--accent:#0369a1;--warn:#b45309;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+.wrap{max-width:860px;margin:0 auto;padding:32px 16px 64px;}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:20px;margin:40px 0 8px;padding-top:8px;border-top:1px solid var(--border)}
+h3{font-size:16px;margin:20px 0 4px}
+p,li{color:var(--text)} .muted{color:var(--muted)}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+nav.toc{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin:20px 0}
+nav.toc ol{margin:0;padding-left:20px;columns:2;column-gap:32px} @media(max-width:600px){nav.toc ol{columns:1}}
+.step{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin:10px 0}
+.step b.n{display:inline-block;min-width:24px;color:var(--accent)}
+.btn{display:inline-block;background:var(--accent);color:#fff;padding:6px 12px;border-radius:6px;font-size:14px;font-weight:600;margin:4px 6px 0 0}
+.btn:hover{text-decoration:none;opacity:.9}
+.note{border-left:3px solid var(--warn);padding:6px 12px;margin:12px 0;color:var(--muted)}
+code{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:1px 5px;font-size:14px}
+table{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}
+td,th{border-bottom:1px solid var(--border);padding:8px 6px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>IntelData SOC Guide</h1>
+<p class="muted">A walkthrough of the platform: getting started, what each page does, and where to click.</p>
+<p><a class="btn" href="{% url 'login' %}">Sign in</a><a class="btn" href="{% url 'register' %}">Create an account</a><a class="btn" href="{% url 'dashboard' %}">Open dashboard</a></p>
+
+<nav class="toc"><ol>
+  <li><a href="#start">Getting started</a></li>
+  <li><a href="#dashboard">Dashboard &amp; alerts</a></li>
+  <li><a href="#incidents">Incidents</a></li>
+  <li><a href="#agents">Connecting your machines</a></li>
+  <li><a href="#scanning">Vulnerability scanning</a></li>
+  <li><a href="#threat">Threat intelligence</a></li>
+  <li><a href="#brand">Brand protection</a></li>
+  <li><a href="#monitoring">Monitoring &amp; patches</a></li>
+  <li><a href="#reports">Reports &amp; audit log</a></li>
+  <li><a href="#team">Team &amp; settings</a></li>
+  <li><a href="#billing">Plans &amp; billing</a></li>
+  <li><a href="#admin">For platform admins</a></li>
+</ol></nav>
+
+<h2 id="start">1. Getting started</h2>
+<div class="step"><b class="n">1</b> <a href="{% url 'register' %}">Create an account</a> with your organisation's name, your username, email and password.</div>
+<div class="step"><b class="n">2</b> Your organisation goes to the IntelData team for approval. Until then you'll see a <a href="{% url 'pending_approval' %}">waiting page</a>. You'll get an email once it's approved.</div>
+<div class="step"><b class="n">3</b> Once approved, <a href="{% url 'login' %}">sign in</a>. Your <b>14-day free trial</b> starts automatically.</div>
+<div class="step"><b class="n">4</b> Connect your servers and computers (see <a href="#agents">section 4</a>), then run your first <a href="{% url 'vuln_scan' %}">vulnerability scan</a>.</div>
+
+<h2 id="dashboard">2. Dashboard &amp; alerts</h2>
+<p>The <a href="{% url 'dashboard' %}">Dashboard</a> is your home screen: security score, recent alerts, open incidents and scan results at a glance.</p>
+<p><a href="{% url 'alerts' %}">Alerts</a> lists every security event from all sources (Wazuh agents, scanners, threat feeds). Filter by severity, and open an alert to see details or turn it into an incident.</p>
+<div class="note">The dashboard and alerts fill up once machines are connected. A brand-new account starts empty.</div>
+
+<h2 id="incidents">3. Incidents</h2>
+<p><a href="{% url 'incidents' %}">Incidents</a> tracks security issues from detection to resolution. Use <a href="{% url 'incident_create' %}">New incident</a> to log one by hand. Set severity, assign an analyst, add notes, and close it when resolved.</p>
+
+<h2 id="agents">4. Connecting your machines</h2>
+<p>A small agent (Wazuh) on each server or PC sends security events to IntelData.</p>
+<div class="step"><b class="n">1</b> Open <a href="{% url 'wazuh-enroll' %}">Enroll an agent</a> and copy the install command for your operating system (Linux, Windows or macOS).</div>
+<div class="step"><b class="n">2</b> Run it on the machine as administrator/root.</div>
+<div class="step"><b class="n">3</b> Within a few minutes the machine appears under <a href="{% url 'wazuh-agents' %}">Agents</a> and on the <a href="{% url 'monitoring' %}">Monitoring</a> page.</div>
+
+<h2 id="scanning">5. Vulnerability scanning</h2>
+<p><a href="{% url 'vuln_scan' %}">Vulnerability Scan</a> checks your websites and servers for weaknesses using Nuclei, Nikto, Nmap, OWASP ZAP and Trivy. Enter a target (domain, URL or IP), choose a tool and start. Results update live.</p>
+<p><a href="{% url 'container_scans' %}">Container Scans</a> checks Docker images (e.g. <code>nginx:latest</code>) for known vulnerabilities.</p>
+<div class="note">Only scan systems you own or are authorised to test.</div>
+<p>Export findings: <a href="{% url 'export_vulnerabilities_csv' %}">vulnerabilities CSV</a>.</p>
+
+<h2 id="threat">6. Threat intelligence</h2>
+<p><a href="{% url 'threat_intel' %}">Threat Intel</a> lets you look up an IP address, domain, file hash or URL against connected threat feeds, and shows live indicators. <a href="{% url 'opencti' %}">OpenCTI</a> is available when that integration is connected.</p>
+
+<h2 id="brand">7. Brand protection</h2>
+<p><a href="{% url 'brand_protection' %}">Brand Protection</a> finds look-alike and typosquatting domains impersonating your brand, plus phishing reports and new certificates for similar names. Enter your main domain (e.g. <code>example.com</code>) and click <b>Scan</b>. Set your brand domains in <a href="{% url 'brand_protection_settings' %}">Brand protection settings</a>.</p>
+
+<h2 id="monitoring">8. Monitoring &amp; patches</h2>
+<table>
+<tr><th>Page</th><th>What it shows</th></tr>
+<tr><td><a href="{% url 'monitoring' %}">Monitoring</a></td><td>Infrastructure health and uptime: connected agents, server performance (Netdata, Prometheus) and your own up/down checks.</td></tr>
+<tr><td><a href="{% url 'patch_management' %}">Patch Management</a></td><td>Missing patches and known CVEs on your enrolled machines. Click <b>Sync</b> to pull the latest.</td></tr>
+<tr><td><a href="{% url 'backup_management' %}">Backups</a></td><td>Status of your backup jobs.</td></tr>
+</table>
+
+<h2 id="reports">9. Reports &amp; audit log</h2>
+<p><a href="{% url 'reports' %}">Reports</a> generates security summaries for management. Download <a href="{% url 'export_incidents_csv' %}">incidents CSV</a> or <a href="{% url 'export_vulnerabilities_csv' %}">vulnerabilities CSV</a>.</p>
+<p><a href="{% url 'audit_log' %}">Audit Log</a> records who did what and when.</p>
+
+<h2 id="team">10. Team &amp; settings</h2>
+<p><a href="{% url 'users_management' %}">Users</a>: add colleagues (they must create an account first) and give them a role, such as admin or SOC analyst.</p>
+<p><a href="{% url 'settings' %}">Settings</a>: your profile, notification preferences and integrations (connect tools such as VirusTotal or Shodan with your API keys).</p>
+<p><a href="{% url 'customer_settings' %}">Organisation settings</a>: your company details.</p>
+
+<h2 id="billing">11. Plans &amp; billing</h2>
+<p>See the <a href="{% url 'plan_list' %}">plans</a>, your <a href="{% url 'current_subscription' %}">current subscription</a> and the <a href="{% url 'service_catalog' %}">service catalog</a>. Pay or upgrade under <a href="{% url 'billing_home' %}">Billing</a> (use <b>Manage billing</b> there to update cards and download invoices).</p>
+
+<h2 id="admin">12. For platform admins</h2>
+<p class="muted">These pages are only available to IntelData staff.</p>
+<p><a href="{% url 'platform_accounts' %}">Accounts &amp; Approvals</a>: approve or reject new organisations, open any organisation's dashboards (<b>Open</b>), and enable or disable user accounts.</p>
+<p><a href="/admin/">Django admin</a>: low-level data management.</p>
+
+<p class="muted" style="margin-top:48px">Questions? Contact the IntelData SOC team.</p>
+</div>
+</body>
+</html>

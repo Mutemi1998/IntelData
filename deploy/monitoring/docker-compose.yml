@@ -1,0 +1,48 @@
+# IntelData monitoring stack. All ports bound to localhost only.
+services:
+  netdata:
+    image: netdata/netdata:v1.47.5
+    container_name: inteldata-netdata
+    restart: unless-stopped
+    pid: host
+    cap_add: [SYS_PTRACE, SYS_ADMIN]
+    security_opt: [apparmor:unconfined]
+    ports: ["127.0.0.1:19999:19999"]
+    volumes:
+      - netdataconfig:/etc/netdata
+      - netdatalib:/var/lib/netdata
+      - netdatacache:/var/cache/netdata
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: inteldata-node-exporter
+    restart: unless-stopped
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes: ["/:/host:ro,rslave"]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: inteldata-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.config.file=/etc/prometheus/web.yml
+      - --storage.tsdb.retention.time=15d
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./web.yml:/etc/prometheus/web.yml:ro
+      - promdata:/prometheus
+
+volumes:
+  netdataconfig:
+  netdatalib:
+  netdatacache:
+  promdata:

@@ -1,0 +1,241 @@
+{% comment %}
+Platform-wide UX layer, included once from base.html on every page: mobile navigation,
+Ctrl/Cmd+K search & jump, clickable table rows, relative times, dismissible messages,
+double-submit guard, auto-submit filters.
+{% endcomment %}
+<style>
+:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px;}
+tr[data-href]{cursor:pointer;}
+/* grid children may shrink so wide tables scroll inside their panel instead of being clipped */
+.grid-2>*,.grid-3>*,.two-col>*,.db-grid>*,.split>*{min-width:0;}
+.alert-msg{position:relative;padding-right:38px !important;}
+.alert-msg .msg-x{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;opacity:.6;font-size:18px;line-height:1;cursor:pointer;padding:4px 8px;}
+.alert-msg .msg-x:hover{opacity:1;}
+.alert-msg.fade{transition:opacity .4s;opacity:0;}
+button.is-busy,input.is-busy{opacity:.6;cursor:progress;}
+/* sidebar search button */
+.nav-search{display:flex;align-items:center;gap:8px;margin:12px 12px 4px;padding:8px 10px;width:calc(100% - 24px);background:var(--s2,#1e293b);border:1px solid var(--border,#334155);border-radius:8px;color:var(--muted,#94a3b8);font:inherit;font-size:12.5px;cursor:pointer;text-align:left;}
+.nav-search:hover{border-color:var(--border2,#475569);color:var(--text,#e2e8f0);}
+.nav-search span{flex:1;}
+.nav-search kbd,.cmdk kbd{font:600 10px/1 system-ui,sans-serif;padding:3px 5px;border-radius:4px;background:var(--s3,#0f172a);border:1px solid var(--border,#334155);color:var(--muted,#94a3b8);}
+.sidebar.compact .nav-search span,.sidebar.compact .nav-search kbd{display:none;}
+.sidebar.compact .nav-search{justify-content:center;margin:10px 8px;width:auto;}
+/* command palette */
+.cmdk-bg{position:fixed;inset:0;background:rgba(2,6,23,.6);backdrop-filter:blur(2px);z-index:10000;display:none;align-items:flex-start;justify-content:center;padding-top:12vh;}
+.cmdk-bg.on{display:flex;}
+.cmdk{width:min(620px,92vw);background:var(--s1,#0f172a);border:1px solid var(--border2,#334155);border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden;}
+.cmdk input{width:100%;border:0 !important;border-bottom:1px solid var(--border,#334155) !important;border-radius:0 !important;background:transparent !important;padding:16px 18px !important;font-size:15px !important;color:var(--text,#e2e8f0);outline:none;}
+.cmdk ul{list-style:none;margin:0;padding:6px;max-height:min(420px,60vh);overflow-y:auto;}
+.cmdk li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:7px;font-size:13px;color:var(--text,#e2e8f0);cursor:pointer;}
+.cmdk li small{margin-left:auto;color:var(--muted,#94a3b8);font-size:11px;}
+.cmdk li.sel{background:rgba(59,130,246,.16);}
+.cmdk li .ic{width:22px;text-align:center;color:var(--muted,#94a3b8);}
+.cmdk .grp{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted,#94a3b8);padding:10px 12px 4px;cursor:default;}
+.cmdk .foot{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--border,#334155);font-size:11px;color:var(--muted,#94a3b8);}
+/* support button: smaller so it doesn't cover table actions */
+.wa-support{width:46px !important;height:46px !important;right:18px !important;bottom:18px !important;opacity:.85;}
+.wa-support:hover{opacity:1;}
+.wa-support svg{width:24px;height:24px;}
+/* mobile navigation */
+.nav-toggle{display:none;}
+@media (max-width:900px){
+  .nav-toggle{display:flex;position:fixed;top:10px;left:10px;z-index:1001;width:40px;height:40px;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--border2,#334155);background:var(--s1,#0f172a);color:var(--text,#e2e8f0);cursor:pointer;}
+  .sidebar{position:fixed !important;top:0;bottom:0;left:0;z-index:1000;width:264px !important;min-width:264px !important;transform:translateX(-105%);transition:transform .2s ease;box-shadow:8px 0 30px rgba(0,0,0,.4);}
+  body.nav-open .sidebar{transform:none;}
+  .sidebar-logo{padding-left:62px !important;justify-content:flex-start !important;}
+  /* the drawer always shows labels, even with the "compact sidebar" preference */
+  .sidebar.compact .nav-item{font-size:13px !important;justify-content:flex-start !important;padding:9px 16px !important;}
+  .sidebar.compact .nav-badge{position:static !important;font-size:10px !important;}
+  .sidebar.compact .sidebar-section,.sidebar.compact .logo-name,.sidebar.compact .logo-sub{display:block !important;}
+  .sidebar.compact .user-card > :not(:first-child){display:block !important;}
+  .sidebar.compact .nav-search{justify-content:flex-start;margin:12px 12px 4px;width:calc(100% - 24px);}
+  .sidebar.compact .nav-search span,.sidebar.compact .nav-search kbd{display:inline;}
+  .nav-scrim{position:fixed;inset:0;background:rgba(2,6,23,.55);z-index:999;display:none;}
+  body.nav-open .nav-scrim{display:block;}
+  .app,.page{height:auto !important;min-height:100vh;overflow:visible !important;}
+  .app{display:block !important;}
+  .main{margin-left:0 !important;overflow:visible !important;min-width:0;}
+  .topbar{padding:12px 14px 12px 62px !important;flex-wrap:wrap;min-height:60px;height:auto !important;position:sticky;top:0;z-index:50;}
+  .topbar-right{flex-wrap:wrap;gap:8px !important;}
+  .page,.content{padding:14px !important;}
+  .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important;}
+  .two-col,.grid-2,.cols{grid-template-columns:1fr !important;}
+  dialog{max-width:96vw !important;}
+}
+@media print{.nav-toggle,.nav-search,.sidebar,.cmdk-bg{display:none !important;}.main{margin:0 !important;}}
+</style>
+
+<button type="button" class="nav-toggle" aria-label="Open menu" aria-expanded="false">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+</button>
+<div class="nav-scrim"></div>
+
+<div class="cmdk-bg" role="dialog" aria-modal="true" aria-label="Search and jump">
+  <div class="cmdk">
+    <input type="text" placeholder="Search alerts, incidents, CVEs, IPs… or type a page name" autocomplete="off" spellcheck="false" aria-label="Search">
+    <ul role="listbox"></ul>
+    <div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var body = document.body;
+
+  /* ── mobile menu ─────────────────────────────────────────────── */
+  var toggle = document.querySelector(".nav-toggle");
+  if (!document.querySelector(".sidebar") && toggle) toggle.remove();
+  function setNav(open) {
+    body.classList.toggle("nav-open", open);
+    if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  if (toggle) toggle.addEventListener("click", function () { setNav(!body.classList.contains("nav-open")); });
+  var scrim = document.querySelector(".nav-scrim");
+  if (scrim) scrim.addEventListener("click", function () { setNav(false); });
+
+  /* ── relative times: <time data-rel datetime="ISO"> ─────────────── */
+  function rel(d) {
+    var s = Math.round((Date.now() - d.getTime()) / 1000), a = Math.abs(s), fut = s < 0, v, u;
+    if (a < 45) return fut ? "in a moment" : "just now";
+    if (a < 3600) { v = Math.round(a / 60); u = "min"; }
+    else if (a < 86400) { v = Math.round(a / 3600); u = v === 1 ? "hour" : "hours"; }
+    else if (a < 86400 * 7) { v = Math.round(a / 86400); u = v === 1 ? "day" : "days"; }
+    else return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+    return fut ? "in " + v + " " + u : v + " " + u + " ago";
+  }
+  function paintTimes() {
+    document.querySelectorAll("time[data-rel]").forEach(function (t) {
+      var d = new Date(t.getAttribute("datetime"));
+      if (isNaN(d)) return;
+      t.textContent = rel(d);
+      if (!t.title) t.title = d.toLocaleString();
+    });
+  }
+  paintTimes(); setInterval(paintTimes, 60000);
+
+  /* ── clickable rows: <tr data-href> ──────────────────────────── */
+  document.addEventListener("click", function (e) {
+    var tr = e.target.closest("tr[data-href]");
+    if (!tr || e.target.closest("a,button,input,select,textarea,label,summary,details")) return;
+    if (window.getSelection && String(window.getSelection()).length) return;   // selecting text
+    if (e.ctrlKey || e.metaKey || e.button === 1) window.open(tr.dataset.href, "_blank");
+    else location.href = tr.dataset.href;
+  });
+
+  /* ── messages: dismiss + auto-hide success ───────────────────── */
+  document.querySelectorAll(".alert-msg").forEach(function (m) {
+    var x = document.createElement("button");
+    x.type = "button"; x.className = "msg-x"; x.setAttribute("aria-label", "Dismiss"); x.textContent = "×";
+    x.onclick = function () { m.remove(); };
+    m.appendChild(x);
+    if (m.classList.contains("success")) setTimeout(function () {
+      m.classList.add("fade"); setTimeout(function () { m.remove(); }, 450);
+    }, 7000);
+  });
+
+  /* ── forms: auto-submit filters, guard against double submit ─── */
+  document.querySelectorAll("form[data-autosubmit] select").forEach(function (s) {
+    s.addEventListener("change", function () { s.form.requestSubmit ? s.form.requestSubmit() : s.form.submit(); });
+  });
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (e.defaultPrevented || (f.method || "").toLowerCase() !== "post" || f.hasAttribute("data-no-busy") || f.target === "_blank") return;
+    var btn = e.submitter;
+    if (!btn || btn.classList.contains("is-busy")) { if (btn) e.preventDefault(); return; }
+    setTimeout(function () {             // after the browser has captured the button's name/value
+      btn.classList.add("is-busy"); btn.disabled = true;
+      setTimeout(function () { btn.classList.remove("is-busy"); btn.disabled = false; }, 10000);  // downloads don't navigate
+    }, 0);
+  });
+
+  /* ── Ctrl/⌘+K: search & jump ─────────────────────────────────── */
+  var bg = document.querySelector(".cmdk-bg");
+  if (!bg) return;
+  var input = bg.querySelector("input"), list = bg.querySelector("ul"), sel = 0, items = [];
+  var pages = [];
+  document.querySelectorAll(".sidebar a.nav-item[href]").forEach(function (a) {
+    var label = a.textContent.replace(/\s+/g, " ").replace(/\d+$/, "").replace("↗", "").trim();
+    if (label) pages.push({ label: label, href: a.href, group: "Go to", hint: a.target === "_blank" ? "opens new tab" : "", blank: a.target === "_blank" });
+  });
+  var actions = [
+    { label: "New incident", href: "{% url 'incident_create' %}", group: "Actions", keys: "create add" },
+    { label: "Run a vulnerability scan", href: "{% url 'vuln_scan' %}", group: "Actions", keys: "scan nuclei nmap" },
+    { label: "Enroll an endpoint agent", href: "{% url 'wazuh-agents' %}", group: "Actions", keys: "install wazuh agent endpoint" },
+    { label: "Build a report", href: "{% url 'reports' %}", group: "Actions", keys: "pdf export" },
+  ];
+  function searches(q) {
+    var e = encodeURIComponent(q), out = [];
+    var isCve = /^cve-\d{4}-\d+$/i.test(q), isNum = /^#?\d+$/.test(q);
+    if (isNum) out.push({ label: "Open incident #" + q.replace("#", ""), href: "{% url 'incidents' %}" + q.replace("#", "") + "/", group: "Search", icon: "#" });
+    out.push({ label: "Investigate “" + q + "” in Threat Intel", href: "{% url 'threat_intel' %}?q=" + e, group: "Search", icon: "⌕" });
+    out.push({ label: "Search alerts for “" + q + "”", href: "{% url 'alerts' %}?status=all&min_sev=low&range=30d&q=" + e, group: "Search", icon: "⚠" });
+    out.push({ label: "Search incidents for “" + q + "”", href: "{% url 'incidents' %}?status=all&q=" + e, group: "Search", icon: "!" });
+    out.push({ label: "Search vulnerabilities for “" + q + "”", href: "{% url 'vuln_management' %}?status=any&q=" + e, group: "Search", icon: "⛨" });
+    if (isCve) out.unshift(out.pop());
+    return out;
+  }
+  function score(item, q) {
+    var t = (item.label + " " + (item.keys || "")).toLowerCase();
+    if (t.indexOf(q) === 0) return 3;
+    if (t.indexOf(" " + q) >= 0) return 2;
+    if (t.indexOf(q) >= 0) return 1;
+    var i = 0; for (var c of q) { i = t.indexOf(c, i); if (i < 0) return 0; i++; }
+    return 0.5;
+  }
+  function render() {
+    var q = input.value.trim(), ql = q.toLowerCase();
+    var nav = pages.concat(actions);
+    var matched = ql ? nav.map(function (i) { return [score(i, ql), i]; }).filter(function (p) { return p[0] > 0; })
+                         .sort(function (a, b) { return b[0] - a[0]; }).map(function (p) { return p[1]; }).slice(0, 7)
+                     : nav;
+    items = ql.length > 1 ? matched.concat(searches(q)) : matched;
+    if (ql && matched.length && matched[0].label.toLowerCase().indexOf(ql) !== 0 && ql.length > 2) items = searches(q).concat(matched);
+    list.innerHTML = "";
+    var last = null;
+    items.forEach(function (it, n) {
+      if (it.group !== last) {
+        var g = document.createElement("li"); g.className = "grp"; g.textContent = it.group; g.setAttribute("role", "presentation");
+        list.appendChild(g); last = it.group;
+      }
+      var li = document.createElement("li");
+      li.setAttribute("role", "option"); li.dataset.n = n;
+      li.innerHTML = '<span class="ic"></span><span class="t"></span>' + (it.hint ? "<small></small>" : "");
+      li.querySelector(".ic").textContent = it.icon || (it.group === "Actions" ? "+" : "→");
+      li.querySelector(".t").textContent = it.label;
+      if (it.hint) li.querySelector("small").textContent = it.hint;
+      li.addEventListener("mousemove", function () { if (sel !== n) { sel = n; mark(); } });
+      li.addEventListener("click", function () { go(n); });
+      list.appendChild(li);
+    });
+    sel = 0; mark();
+  }
+  function mark() {
+    list.querySelectorAll("li[role=option]").forEach(function (li) {
+      var on = +li.dataset.n === sel;
+      li.classList.toggle("sel", on); li.setAttribute("aria-selected", on);
+      if (on) li.scrollIntoView({ block: "nearest" });
+    });
+  }
+  function go(n) {
+    var it = items[n]; if (!it) return;
+    close();
+    if (it.blank) window.open(it.href, "_blank", "noopener"); else location.href = it.href;
+  }
+  function open() { bg.classList.add("on"); input.value = ""; input.focus(); render(); setNav(false); }
+  function close() { bg.classList.remove("on"); }
+  input.addEventListener("input", render);
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown") { sel = Math.min(items.length - 1, sel + 1); mark(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); mark(); e.preventDefault(); }
+    else if (e.key === "Enter") { go(sel); e.preventDefault(); }
+    else if (e.key === "Escape") { close(); }
+  });
+  bg.addEventListener("click", function (e) { if (e.target === bg) close(); });
+  document.querySelectorAll("[data-cmdk-open]").forEach(function (b) { b.addEventListener("click", open); });
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); bg.classList.contains("on") ? close() : open(); }
+    else if (e.key === "Escape") { if (bg.classList.contains("on")) close(); else setNav(false); }
+  });
+})();
+</script>

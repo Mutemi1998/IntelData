@@ -17,5 +17,19 @@
     {% block content %}{% endblock %}
     
     {% block extra_js %}{% endblock %}
+    {% if auto_refresh and tenant_prefs.dashboard_refresh %}
+    <script>
+    // Settings → Preferences → Auto-refresh. Skips a reload while the user is typing.
+    setInterval(function () {
+      const a = document.activeElement;
+      if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+      // …or while a dialog is open or rows are selected for a bulk action.
+      if (document.querySelector("dialog[open], input[type=checkbox][name=ids]:checked")) return;
+      location.reload();
+    }, {{ tenant_prefs.dashboard_refresh }} * 1000);
+    </script>
+    {% endif %}
+{% include "partials/whatsapp_support.html" %}
+{% if user.is_authenticated %}{% include "partials/ux.html" %}{% endif %}
 </body>
 </html>

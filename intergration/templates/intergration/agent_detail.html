@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Agent {{ agent.name }} — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+.ag-wrap{max-width:1400px;margin:0 auto;}
+.ag-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px;}
+.ag-kpi{display:block;background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:14px 16px;color:inherit;text-decoration:none;cursor:pointer;text-align:left;font:inherit;}
+.ag-kpi:hover{border-color:var(--accent);}
+.ag-kpi .k{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+.ag-kpi .v{font-size:22px;font-weight:800;margin:6px 0 2px;line-height:1.1;word-break:break-word;}
+.ag-kpi .s{font-size:11px;color:var(--muted2);}
+.ag-kpi.red{border-left:3px solid var(--red);}.ag-kpi.red .v{color:var(--red);}
+.ag-kpi.amber{border-left:3px solid var(--amber);}.ag-kpi.amber .v{color:var(--amber);}
+.ag-kpi.green{border-left:3px solid var(--green);}.ag-kpi.green .v{color:var(--green);}
+.ag-tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:16px;overflow-x:auto;scrollbar-width:none;}
+.ag-tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted2);padding:10px 14px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;display:flex;gap:6px;align-items:center;}
+.ag-tab:hover{color:var(--text);}
+.ag-tab.on{color:var(--accent);border-bottom-color:var(--accent);}
+.ag-tab .n{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--s2);color:var(--muted2);}
+.ag-tab .n.red{background:rgba(239,68,68,.18);color:var(--red);}
+.ag-pane{display:none;}.ag-pane.on{display:block;}
+.ag-sev{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
+.ag-sev.critical{background:rgba(239,68,68,.15);color:var(--red);}
+.ag-sev.high{background:rgba(245,158,11,.15);color:var(--amber);}
+.ag-sev.medium{background:rgba(59,130,246,.15);color:var(--accent);}
+.ag-sev.low{background:rgba(16,185,129,.12);color:var(--green);}
+.ag-sev.info{background:var(--s2);color:var(--muted);}
+.ag-tool{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 18px;border-bottom:1px solid var(--border);}
+.ag-tool input[type=text]{flex:1;min-width:200px;padding:7px 10px;font-size:12px;}
+.ag-tool select{width:auto;padding:6px 9px;font-size:12px;}
+.ag-chip{font-size:12px;padding:4px 11px;border-radius:999px;background:var(--s2);border:1px solid var(--border);color:var(--muted2);cursor:pointer;}
+.ag-chip.on{border-color:rgba(34,211,238,.4);color:var(--accent);background:rgba(34,211,238,.1);}
+table.ag-tbl td{padding:8px 12px;font-size:12.5px;vertical-align:top;}
+table.ag-tbl th{font-size:11px;}
+.ag-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;}
+.ag-sub{font-size:11px;color:var(--muted);}
+.ag-trunc{max-width:440px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ag-state{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:var(--s2);color:var(--muted);}
+.ag-empty{text-align:center;padding:36px 20px;color:var(--muted);font-size:13px;}
+.ag-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;}
+.ag-bar{height:8px;background:var(--s3);border-radius:4px;overflow:hidden;margin-top:8px;}
+.ag-bar span{display:block;height:100%;}
+.ag-desc{display:none;font-size:12px;color:var(--muted2);margin-top:6px;line-height:1.5;}
+tr.open .ag-desc{display:block;}
+.ag-more{background:none;border:none;color:var(--accent);font-size:11px;cursor:pointer;padding:0;}
+.hidden{display:none!important;}
+@media (max-width:1000px){.ag-grid{grid-template-columns:1fr;}}
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">{{ agent.name|default:"Agent" }}</div>
+      <div class="topbar-sub">Agent #{{ agent.id }} · {% if ips %}{{ ips|join:", " }}{% else %}{{ agent.ip|default:"—" }}{% endif %} · {{ agent.os.name|default:"" }} {{ agent.os.version|default:"" }}</div>
+    </div>
+    <div class="topbar-right">
+      <a href="{% url 'wazuh-agents' %}" class="btn btn-outline btn-sm">← All agents</a>
+      {% if can_rescan %}
+      <form method="post" action="{% url 'wazuh-agent-rescan' agent.id %}" style="display:inline;">{% csrf_token %}
+        <button type="submit" class="btn btn-outline btn-sm" title="Ask Wazuh to re-scan this agent now">↻ Refresh inventory</button></form>
+      {% endif %}
+      {% if wazuh_dashboard_url %}<a href="{{ wazuh_dashboard_url }}/app/endpoints-summary#/agents?tab=welcome&agent={{ agent.id }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Wazuh dashboard ↗</a>{% endif %}
+      {% if can_remove %}
+      <form method="post" action="{% url 'wazuh-agent-remove' agent.id %}" style="display:inline;"
+            onsubmit="return confirm('Remove agent {{ agent.name|escapejs }} ({{ agent.id }}) from Wazuh and IntelData?\n\nIts alert history is kept. Uninstall the agent on the machine afterwards.');">
+        {% csrf_token %}<button type="submit" class="btn btn-danger btn-sm">Remove agent</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="page"><div class="ag-wrap">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    <div class="ag-kpis">
+      <button type="button" class="ag-kpi {% if agent.status == 'active' %}green{% else %}amber{% endif %}" data-goto="details">
+        <div class="k">Status</div><div class="v" style="font-size:18px;">{{ agent.status|default:"unknown"|capfirst }}</div>
+        <div class="s">last seen {{ agent.lastKeepAlive|default:"—"|slice:":19" }}</div></button>
+      <button type="button" class="ag-kpi" data-goto="inventory">
+        <div class="k">IP address</div><div class="v ag-mono" style="font-size:15px;">{% if ips %}{{ ips.0 }}{% else %}{{ agent.ip|default:"—" }}{% endif %}</div>
+        <div class="s">{% if ips|length > 1 %}+{{ ips|length|add:"-1" }} more · {% endif %}reported {{ agent.ip|default:"—" }}</div></button>
+      <button type="button" class="ag-kpi {% if vuln_counts.critical or vuln_counts.high %}red{% elif vulns %}amber{% elif indexer_configured %}green{% endif %}" data-goto="vulns">
+        <div class="k">Vulnerabilities</div><div class="v">{% if indexer_configured %}{{ vulns|length }}{% else %}—{% endif %}</div>
+        <div class="s">{% if indexer_configured %}{{ vuln_counts.critical }} critical · {{ vuln_counts.high }} high · {{ vuln_counts.medium }} medium · {{ vuln_counts.low }} low{% else %}connect the Wazuh Indexer{% endif %}</div></button>
+      {% with p=sca.0 %}
+      <button type="button" class="ag-kpi {% if p and p.score < 50 %}red{% elif p and p.score < 80 %}amber{% elif p %}green{% endif %}" data-goto="sca">
+        <div class="k">Config. hardening</div><div class="v">{% if p %}{{ p.score }}%{% else %}—{% endif %}</div>
+        <div class="s">{% if p %}{{ p.fail }} failed of {{ p.total_checks }} checks{% else %}no SCA scan yet{% endif %}</div></button>
+      {% endwith %}
+      <button type="button" class="ag-kpi {% if rootcheck_total %}amber{% endif %}" data-goto="rootcheck">
+        <div class="k">Rootcheck</div><div class="v">{{ rootcheck_total }}</div><div class="s">outstanding findings</div></button>
+      <button type="button" class="ag-kpi" data-goto="alerts">
+        <div class="k">Recent alerts</div><div class="v">{{ alerts|length }}{% if alerts|length >= 10 %}+{% endif %}</div>
+        <div class="s"><a href="{% url 'alerts' %}?status=all&min_sev=info&range=7d&agent={{ agent.name|urlencode }}">all alerts for this agent →</a></div></button>
+    </div>
+
+    <div class="ag-tabs" role="tablist">
+      <button class="ag-tab" data-tab="vulns">Vulnerabilities <span class="n {% if vuln_counts.critical or vuln_counts.high %}red{% endif %}">{{ vulns|length }}</span></button>
+      <button class="ag-tab" data-tab="sca">Configuration (SCA) {% if sca %}<span class="n {% if sca.0.fail %}red{% endif %}">{{ sca.0.fail }} failed</span>{% endif %}</button>
+      <button class="ag-tab" data-tab="inventory">Inventory &amp; network</button>
+      <button class="ag-tab" data-tab="rootcheck">Rootcheck <span class="n">{{ rootcheck_total }}</span></button>
+      <button class="ag-tab" data-tab="fim">File integrity <span class="n">{{ fim_total }}</span></button>
+      <button class="ag-tab" data-tab="alerts">Alerts</button>
+      <button class="ag-tab" data-tab="details">Agent details</button>
+    </div>
+
+    {# ═══ Vulnerabilities ═══ #}
+    <div class="ag-pane" data-pane="vulns">
+      <div class="panel">
+        {% if not indexer_configured %}
+        <div class="ag-empty">Vulnerability data lives in the Wazuh Indexer. Connect it in Settings → Integrations → "Wazuh Indexer (alerts)".</div>
+        {% elif vuln_error %}
+        <div class="alert-msg error" style="margin:14px;">{{ vuln_error }}</div>
+        {% elif not vulns %}
+        <div class="ag-empty">Wazuh's Vulnerability Detector hasn't reported any vulnerable packages for this agent (yet). It scans after the package inventory is collected.</div>
+        {% else %}
+        <div class="ag-tool">
+          <span class="ag-chip on" data-sev="">All {{ vulns|length }}</span>
+          <span class="ag-chip" data-sev="critical">Critical {{ vuln_counts.critical }}</span>
+          <span class="ag-chip" data-sev="high">High {{ vuln_counts.high }}</span>
+          <span class="ag-chip" data-sev="medium">Medium {{ vuln_counts.medium }}</span>
+          <span class="ag-chip" data-sev="low">Low {{ vuln_counts.low }}</span>
+          <input type="text" id="vSearch" placeholder="Filter by CVE, package or text…">
+          <a class="btn btn-outline btn-sm" href="{% url 'vuln_management' %}?status=active&tool=wazuh&target={{ agent.name|urlencode }}">Track in Vuln Management →</a>
+        </div>
+        <div class="tbl-wrap"><table class="ag-tbl" id="vTbl">
+          <thead><tr><th>Severity</th><th>CVE</th><th>Package</th><th>Installed</th><th>Published</th><th>Detected</th></tr></thead>
+          <tbody>
+          {% for v in vulns %}
+          <tr data-sev="{{ v.severity }}" data-text="{{ v.cve|lower }} {{ v.package|lower }} {{ v.description|lower|truncatechars:400 }}">
+            <td><span class="ag-sev {{ v.severity }}">{{ v.severity }}</span>{% if v.score %}<div class="ag-sub" style="margin-top:3px;">CVSS {{ v.score }}</div>{% endif %}</td>
+            <td style="max-width:520px;">
+              <a href="https://nvd.nist.gov/vuln/detail/{{ v.cve }}" target="_blank" rel="noopener" class="ag-mono" style="color:var(--accent);">{{ v.cve }}</a>
+              {% if v.under_evaluation %}<span class="ag-state">under evaluation</span>{% endif %}
+              {% if v.description %}<button type="button" class="ag-more">details</button><div class="ag-desc">{{ v.description }}{% if v.reference %}<br><span class="ag-sub">{{ v.reference|truncatechars:300 }}</span>{% endif %}</div>{% endif %}
+            </td>
+            <td class="ag-mono">{{ v.package }}<div class="ag-sub">{{ v.package_type }}</div></td>
+            <td class="ag-mono">{{ v.version }}</td>
+            <td class="ag-sub">{{ v.published|default:"—" }}</td>
+            <td class="ag-sub">{{ v.detected|default:"—" }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ═══ SCA ═══ #}
+    <div class="ag-pane" data-pane="sca">
+      {% for p in sca %}
+      <div class="panel" style="margin-bottom:16px;">
+        <div class="panel-head"><span class="panel-title">{{ p.name }}</span><span class="ag-sub">scanned {{ p.end_scan|slice:":16" }}</span></div>
+        <div style="padding:14px 18px;border-bottom:1px solid var(--border);">
+          <div style="display:flex;gap:24px;flex-wrap:wrap;font-size:13px;">
+            <span>Score <b style="font-size:18px;">{{ p.score }}%</b></span>
+            <span style="color:var(--green);">✓ {{ p.pass }} passed</span>
+            <span style="color:var(--red);">✗ {{ p.fail }} failed</span>
+            <span class="ag-sub">{{ p.invalid }} not applicable · {{ p.total_checks }} checks</span>
+          </div>
+          <div class="ag-bar"><span style="width:{{ p.score }}%;background:{% if p.score < 50 %}var(--red){% elif p.score < 80 %}var(--amber){% else %}var(--green){% endif %};"></span></div>
+          {% if p.description %}<div class="ag-sub" style="margin-top:8px;">{{ p.description }}</div>{% endif %}
+        </div>
+        <div class="tbl-wrap"><table class="ag-tbl">
+          <thead><tr><th>Failed check</th><th>Why it matters</th><th>How to fix</th></tr></thead>
+          <tbody>{% for c in p.failed_checks %}
+            <tr><td style="max-width:320px;"><b>{{ c.title }}</b><div class="ag-sub">#{{ c.id }}</div></td>
+              <td class="ag-sub" style="max-width:380px;">{% firstof c.rationale c.description "" as why %}{{ why|truncatechars:300 }}</td>
+              <td class="ag-sub" style="max-width:380px;">{{ c.remediation|truncatechars:300 }}</td></tr>
+          {% empty %}<tr><td colspan="3"><div class="ag-empty">No failed checks.</div></td></tr>{% endfor %}</tbody>
+        </table></div>
+      </div>
+      {% empty %}
+      <div class="panel"><div class="ag-empty">No Security Configuration Assessment results for this agent yet.</div></div>
+      {% endfor %}
+    </div>
+
+    {# ═══ Inventory ═══ #}
+    <div class="ag-pane" data-pane="inventory">
+      {% if not inventory.has_data %}
+      <div class="alert-msg info"><strong>Inventory is still being collected.</strong> Wazuh's Syscollector scans each agent periodically — for a machine that enrolled a few minutes ago the first scan can take a while.</div>
+      {% else %}
+      <div class="ag-grid" style="margin-bottom:16px;">
+        <div class="panel"><div class="panel-head"><span class="panel-title">System</span></div>
+          <table class="ag-tbl"><tbody>
+            <tr><td class="ag-sub">OS</td><td>{{ inventory.os.os.name|default:"—" }} {{ inventory.os.os.version|default:"" }} {{ inventory.os.architecture|default:"" }}</td></tr>
+            <tr><td class="ag-sub">Kernel</td><td class="ag-mono">{% firstof inventory.os.release inventory.os.kernel.release "—" %}</td></tr>
+            <tr><td class="ag-sub">Hostname</td><td class="ag-mono">{{ inventory.os.hostname|default:"—" }}</td></tr>
+            <tr><td class="ag-sub">CPU</td><td>{{ inventory.hardware.cpu.name|default:"—" }} · {{ inventory.hardware.cpu.cores|default:"?" }} cores</td></tr>
+            <tr><td class="ag-sub">Memory</td><td>{% if inventory.hardware.ram.total %}{% widthratio inventory.hardware.ram.total 1048576 1 %} GB total{% if inventory.hardware.ram.usage %} · {{ inventory.hardware.ram.usage }}% used{% endif %}{% else %}—{% endif %}</td></tr>
+            <tr><td class="ag-sub">Board serial</td><td class="ag-mono">{{ inventory.hardware.board_serial|default:"—" }}</td></tr>
+          </tbody></table></div>
+        <div class="panel"><div class="panel-head"><span class="panel-title">Network interfaces</span></div>
+          <div class="tbl-wrap"><table class="ag-tbl">
+            <thead><tr><th>Interface</th><th>State</th><th>IPv4</th><th>IPv6</th></tr></thead>
+            <tbody>{% for n in netiface %}
+              <tr><td class="ag-mono">{{ n.name|default:"—" }}<div class="ag-sub">{{ n.mac|default:"" }}{% if n.gateway %} · gw {{ n.gateway }}{% endif %}{% if n.dhcp %} · dhcp {{ n.dhcp }}{% endif %}</div></td>
+                <td><span class="ag-state">{{ n.state|default:"—" }}</span></td>
+                <td class="ag-mono">{% for a in n.ipv4 %}{{ a.address }}{% if a.netmask %}<span class="ag-sub"> /{{ a.netmask }}</span>{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td>
+                <td class="ag-mono">{% for a in n.ipv6 %}{{ a.address }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td></tr>
+            {% empty %}<tr><td colspan="4"><div class="ag-empty">No interfaces reported.</div></td></tr>{% endfor %}</tbody>
+          </table></div></div>
+      </div>
+
+      <div class="panel" style="margin-bottom:16px;" id="packages">
+        <div class="panel-head"><span class="panel-title">Installed packages</span><span class="ag-sub">{% if pkg_q %}{{ packages_total }} match “{{ pkg_q }}”{% else %}{{ packages_total }} installed{% endif %}{% if packages|length < packages_total %} · showing {{ packages|length }}{% endif %}</span></div>
+        <form method="get" class="ag-tool" action="#packages">
+          <input type="text" name="pkg" value="{{ pkg_q }}" placeholder="Search all {{ packages_total }} packages (name, version, vendor)…">
+          <button class="btn btn-outline btn-sm">Search</button>{% if pkg_q %}<a class="ag-sub" href="?#packages">Clear</a>{% endif %}
+        </form>
+        <div class="tbl-wrap" style="max-height:520px;overflow:auto;"><table class="ag-tbl">
+          <thead><tr><th>Name</th><th>Version</th><th>Arch</th><th>Format</th><th>Vendor</th></tr></thead>
+          <tbody>{% for p in packages %}
+            <tr><td class="ag-mono">{{ p.name|default:"—" }}</td><td class="ag-mono">{{ p.version|default:"—" }}</td><td>{{ p.architecture|default:"—" }}</td><td>{{ p.format|default:"—" }}</td><td class="ag-sub ag-trunc">{{ p.vendor|default:"—" }}</td></tr>
+          {% empty %}<tr><td colspan="5"><div class="ag-empty">No packages{% if pkg_q %} match{% endif %}.</div></td></tr>{% endfor %}</tbody>
+        </table></div>
+      </div>
+
+      <div class="ag-grid">
+        <div class="panel"><div class="panel-head"><span class="panel-title">Open ports</span><span class="ag-sub">{{ ports_total }}</span></div>
+          <div class="tbl-wrap" style="max-height:480px;overflow:auto;"><table class="ag-tbl">
+            <thead><tr><th>Local</th><th>Proto</th><th>Process</th><th>State</th></tr></thead>
+            <tbody>{% for p in ports %}
+              <tr><td class="ag-mono">{% firstof p.local.ip p.local_ip "—" %}:{% firstof p.local.port p.local_port "—" %}</td><td>{{ p.protocol|default:"—" }}</td>
+                <td>{{ p.process|default:"—" }}{% if p.pid %}<span class="ag-sub"> ({{ p.pid }})</span>{% endif %}</td><td><span class="ag-state">{{ p.state|default:"—" }}</span></td></tr>
+            {% empty %}<tr><td colspan="4"><div class="ag-empty">No ports reported.</div></td></tr>{% endfor %}</tbody>
+          </table></div></div>
+        <div class="panel"><div class="panel-head"><span class="panel-title">Running processes</span><span class="ag-sub">{{ processes_total }}</span></div>
+          <div class="tbl-wrap" style="max-height:480px;overflow:auto;"><table class="ag-tbl">
+            <thead><tr><th>PID</th><th>Name</th><th>User</th><th>Command</th></tr></thead>
+            <tbody>{% for p in processes %}
+              <tr><td>{{ p.pid|default:"—" }}</td><td>{{ p.name|default:"—" }}</td><td>{% firstof p.euser p.ruser p.suser "—" %}</td>
+                <td class="ag-mono ag-trunc" title="{{ p.cmd|default:'' }}">{{ p.cmd|default:"—" }}</td></tr>
+            {% empty %}<tr><td colspan="4"><div class="ag-empty">No processes reported.</div></td></tr>{% endfor %}</tbody>
+          </table></div></div>
+      </div>
+      {% endif %}
+    </div>
+
+    {# ═══ Rootcheck ═══ #}
+    <div class="ag-pane" data-pane="rootcheck">
+      <div class="panel"><div class="panel-head"><span class="panel-title">Rootcheck — outstanding findings</span><span class="ag-sub">{{ rootcheck_total }}{% if rootcheck|length < rootcheck_total %} · newest {{ rootcheck|length }} shown{% endif %}</span></div>
+        <div class="tbl-wrap"><table class="ag-tbl">
+          <thead><tr><th>Finding</th><th>First seen</th><th>Last seen</th></tr></thead>
+          <tbody>{% for r in rootcheck %}
+            <tr><td class="ag-mono" style="max-width:760px;">{{ r.log }}</td><td class="ag-sub">{{ r.date_first|slice:":16" }}</td><td class="ag-sub">{{ r.date_last|slice:":16" }}</td></tr>
+          {% empty %}<tr><td colspan="3"><div class="ag-empty">No outstanding rootcheck findings.</div></td></tr>{% endfor %}</tbody>
+        </table></div></div>
+    </div>
+
+    {# ═══ FIM ═══ #}
+    <div class="ag-pane" data-pane="fim">
+      <div class="panel"><div class="panel-head"><span class="panel-title">File integrity monitoring</span><span class="ag-sub">{{ fim_total }} files watched · most recently changed first</span></div>
+        <div class="tbl-wrap"><table class="ag-tbl">
+          <thead><tr><th>File</th><th>Changed</th><th>Owner</th><th>Perms</th><th>Size</th><th>SHA-256</th></tr></thead>
+          <tbody>{% for f in fim %}
+            <tr><td class="ag-mono" style="max-width:460px;">{{ f.file }}</td><td class="ag-sub">{{ f.date|slice:":16" }}{% if f.changes %} · ×{{ f.changes }}{% endif %}</td>
+              <td>{{ f.uname|default:"—" }}:{{ f.gname|default:"—" }}</td><td class="ag-mono">{{ f.perm|default:"—" }}</td><td>{{ f.size|filesizeformat }}</td>
+              <td class="ag-mono ag-sub" title="{{ f.sha256 }}">{{ f.sha256|truncatechars:18 }}</td></tr>
+          {% empty %}<tr><td colspan="6"><div class="ag-empty">No file integrity data.</div></td></tr>{% endfor %}</tbody>
+        </table></div></div>
+    </div>
+
+    {# ═══ Alerts ═══ #}
+    <div class="ag-pane" data-pane="alerts">
+      <div class="panel"><div class="panel-head"><span class="panel-title">Recent alerts</span>
+        <a class="ag-sub" href="{% url 'alerts' %}?status=all&min_sev=info&range=7d&agent={{ agent.name|urlencode }}">Open in Alerts →</a></div>
+        <div class="tbl-wrap"><table class="ag-tbl">
+          <thead><tr><th>Time</th><th>Level</th><th>Rule</th><th>Description</th></tr></thead>
+          <tbody>{% for al in alerts %}
+            <tr><td class="ag-sub">{{ al.timestamp|slice:":19"|default:"—" }}</td><td>{{ al.rule.level|default:"—" }}</td>
+              <td class="ag-mono">{{ al.rule.id|default:"—" }}</td><td>{{ al.rule.description|default:"—" }}</td></tr>
+          {% empty %}<tr><td colspan="4"><div class="ag-empty">No alerts for this agent{% if not indexer_configured %} — connect the Wazuh Indexer to see them{% endif %}.</div></td></tr>{% endfor %}</tbody>
+        </table></div></div>
+    </div>
+
+    {# ═══ Agent details ═══ #}
+    <div class="ag-pane" data-pane="details">
+      <div class="panel"><div class="panel-head"><span class="panel-title">Everything Wazuh records about this agent</span></div>
+        <div class="tbl-wrap"><table class="ag-tbl"><tbody>
+          {% for k, v in agent_fields %}<tr><td class="ag-sub ag-mono" style="width:260px;">{{ k }}</td><td class="ag-mono">{{ v|default:"—" }}</td></tr>{% endfor %}
+        </tbody></table></div></div>
+    </div>
+  </div></div>
+</div>
+</div>
+<script>
+(function () {
+  const tabs = document.querySelectorAll(".ag-tab"), panes = document.querySelectorAll(".ag-pane");
+  function show(name) {
+    if (!document.querySelector('.ag-pane[data-pane="' + name + '"]')) name = "vulns";
+    tabs.forEach(t => t.classList.toggle("on", t.dataset.tab === name));
+    panes.forEach(p => p.classList.toggle("on", p.dataset.pane === name));
+    history.replaceState(null, "", location.pathname + location.search + "#" + name);
+  }
+  tabs.forEach(t => t.addEventListener("click", () => show(t.dataset.tab)));
+  document.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click", () => show(b.dataset.goto)));
+  const h = location.hash.replace("#", "");
+  show(h === "packages" ? "inventory" : (h || "vulns"));
+  if (h === "packages") document.getElementById("packages").scrollIntoView();
+
+  // Vulnerability filters
+  let sev = "";
+  const rows = Array.from(document.querySelectorAll("#vTbl tbody tr")), q = document.getElementById("vSearch");
+  function filter() {
+    const t = (q && q.value || "").toLowerCase();
+    rows.forEach(r => r.classList.toggle("hidden", (sev && r.dataset.sev !== sev) || (t && !r.dataset.text.includes(t))));
+  }
+  document.querySelectorAll(".ag-chip[data-sev]").forEach(c => c.addEventListener("click", () => {
+    sev = c.dataset.sev; document.querySelectorAll(".ag-chip[data-sev]").forEach(x => x.classList.toggle("on", x === c)); filter();
+  }));
+  if (q) q.addEventListener("input", filter);
+  document.querySelectorAll(".ag-more").forEach(b => b.addEventListener("click", () => {
+    const tr = b.closest("tr"); tr.classList.toggle("open"); b.textContent = tr.classList.contains("open") ? "hide" : "details";
+  }));
+})();
+</script>
+{% endblock %}

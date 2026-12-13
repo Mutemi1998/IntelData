@@ -1,0 +1,22 @@
+# ── Core ────────────────────────────────────────────────────────────────
+Django==5.2.18
+django-tenants==3.10.2
+psycopg[binary]==3.2.13
+requests>=2.32,<3
+urllib3>=2.2,<3
+
+# ── Payments ────────────────────────────────────────────────────────────
+stripe==11.1.0
+
+# ── Config / prod serving ────────────────────────────────────────────────
+python-dotenv==1.0.1
+whitenoise==6.8.2
+gunicorn==23.0.0
+
+# ── Background tasks (optional; app runs fine if broker is absent) ───────
+celery==5.4.0
+redis==5.2.0
+
+# ── Reports (Excel / PDF export) ─────────────────────────────────────────
+openpyxl==3.1.5
+reportlab==5.1.0

@@ -1,0 +1,1007 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Settings — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+
+/* ── Tab nav ─────────────────────────────────────────────── */
+.settings-nav{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:24px;overflow-x:auto;scrollbar-width:none;}
+.settings-nav::-webkit-scrollbar{display:none;}
+.s-tab{padding:10px 16px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:color .15s,border-color .15s;user-select:none;}
+.s-tab:hover{color:var(--muted2);}
+.s-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.s-panel{display:none;}
+.s-panel.active{display:block;}
+
+/* ── Integration cards ────────────────────────────────────── */
+.group-block{margin-bottom:30px;}
+.group-label{font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.group-label::after{content:"";flex:1;height:1px;background:var(--border);}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;}
+.icard{background:var(--s1);border:1px solid var(--border);border-radius:8px;overflow:hidden;transition:border-color .15s;}
+.icard:hover{border-color:var(--border2);}
+.icard-head{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;user-select:none;}
+.icard-icon{width:32px;height:32px;border-radius:7px;background:var(--s2);display:flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid var(--border);}
+.icard-name{font-size:13px;font-weight:600;color:var(--text);}
+.icard-desc{font-size:11px;color:var(--muted);margin-top:2px;}
+.icard-chevron{color:var(--muted);transition:transform .2s;margin-left:auto;}
+.icard.open .icard-chevron{transform:rotate(180deg);}
+.icard-body{display:none;padding:16px;border-top:1px solid var(--border);}
+.icard.open .icard-body{display:block;}
+.status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.dot-active{background:var(--green);box-shadow:0 0 6px rgba(16,185,129,.4);}
+.dot-error{background:var(--red);}
+.dot-pending{background:var(--amber);}
+.dot-unconfigured{background:var(--muted);opacity:.45;}
+.status-pill{font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;text-transform:uppercase;}
+.pill-active{background:rgba(16,185,129,.1);color:var(--green);}
+.pill-error{background:rgba(239,68,68,.1);color:var(--red);}
+.pill-pending{background:rgba(245,158,11,.1);color:var(--amber);}
+.pill-unconfigured{background:rgba(100,116,139,.1);color:var(--muted2);}
+
+/* ── Generic form helpers ─────────────────────────────────── */
+.field-row{margin-bottom:12px;}
+.field-label{font-size:11px;font-weight:600;color:var(--muted2);margin-bottom:5px;letter-spacing:.3px;}
+.form-row2{display:grid;grid-template-columns:1fr 100px;gap:10px;}
+.pw-row{position:relative;}
+.pw-row input{padding-right:38px!important;}
+.pw-toggle{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--muted);padding:2px;}
+.form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
+
+/* ── Toggle ──────────────────────────────────────────────── */
+.toggle-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);}
+.toggle-row:last-child{border-bottom:none;}
+.toggle{position:relative;width:36px;height:20px;flex-shrink:0;}
+.toggle input{opacity:0;width:0;height:0;}
+.toggle-slider{position:absolute;inset:0;background:var(--border2);border-radius:10px;cursor:pointer;transition:background .2s;}
+.toggle input:checked+.toggle-slider{background:var(--accent);}
+.toggle-slider::before{content:"";position:absolute;width:14px;height:14px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .2s;}
+.toggle input:checked+.toggle-slider::before{transform:translateX(16px);}
+.toggle-info{flex:1;}
+.toggle-label{font-size:13px;font-weight:500;color:var(--text);}
+.toggle-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+/* ── User management ─────────────────────────────────────── */
+.user-row{display:grid;grid-template-columns:36px 1fr 120px 110px auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);}
+.user-row:last-child{border-bottom:none;}
+.user-avatar{width:34px;height:34px;border-radius:50%;background:var(--s3);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--muted2);}
+.user-name{font-size:13px;font-weight:500;color:var(--text);}
+.user-email{font-size:11px;color:var(--muted);}
+
+/* ── Scan management ─────────────────────────────────────── */
+.scan-rule{background:var(--s2);border:1px solid var(--border);border-radius:7px;padding:14px 16px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start;margin-bottom:10px;}
+.scan-rule-title{font-size:13px;font-weight:600;color:var(--text);}
+.scan-rule-desc{font-size:11px;color:var(--muted);margin-top:3px;}
+
+/* ── Scanner tools ───────────────────────────────────────── */
+.tf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;}
+.tf-preview{font-family:monospace;font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:8px;color:var(--muted2);margin-top:8px;}
+.tool-form input[type=text],.tool-form input[type=number],.tool-form select,.tool-form textarea{width:100%;box-sizing:border-box;}
+.hidden{display:none;}
+
+/* ── System ──────────────────────────────────────────────── */
+.sys-section{background:var(--s1);border:1px solid var(--border);border-radius:8px;margin-bottom:18px;overflow:hidden;}
+.sys-section-head{padding:14px 18px;border-bottom:1px solid var(--border);font-size:12px;font-weight:700;color:var(--muted2);text-transform:uppercase;letter-spacing:.8px;}
+.sys-section-body{padding:18px;}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;}
+.info-item{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:12px 14px;}
+.info-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:5px;}
+.info-value{font-size:14px;font-weight:600;color:var(--text);}
+</style>
+
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Platform Settings</div>
+      <div class="topbar-sub">Integrations · Users · Scans · Tools · System · Preferences</div>
+    </div>
+    <div class="topbar-right">
+      <span class="badge {% if membership.role == 'tenant_admin' %}badge-blue{% else %}badge-muted{% endif %}" style="font-size:11px;">
+        {{ membership.get_role_display }}
+      </span>
+      <span style="font-size:12px;color:var(--muted);margin-left:6px;">{{ membership.tenant.name }}</span>
+    </div>
+  </div>
+
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    <!-- Tab bar -->
+    <div class="settings-nav">
+      <div class="s-tab active" onclick="switchTab('integrations',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px;"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 1.4 13.5M4.93 19.07A10 10 0 0 1 3.53 5.57"/></svg>
+        Integrations
+      </div>
+      <div class="s-tab" onclick="switchTab('users',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        User Management
+      </div>
+      <div class="s-tab" onclick="switchTab('scans',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px;"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        Scan Management
+      </div>
+      <div class="s-tab" onclick="switchTab('tools',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px;"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        Scanner Tools
+      </div>
+      <div class="s-tab" onclick="switchTab('system',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        System
+      </div>
+      <div class="s-tab" onclick="switchTab('prefs',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Preferences
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════
+         TAB 1 — INTEGRATIONS
+    ═══════════════════════════════════════════════════════════ -->
+    <div id="panel-integrations" class="s-panel active">
+      {% if is_platform %}
+      <div style="font-size:13px;color:var(--muted);margin-bottom:22px;">
+        Configure API keys and endpoints for all connected tools. Click any card to expand and save credentials.
+        <strong style="color:var(--amber);">Changes apply to every tenant.</strong>
+      </div>
+      {% else %}
+      <div style="font-size:13px;color:var(--muted);margin-bottom:22px;">
+        These services are run and managed for you by IntelData. Contact support if one shows an error.
+      </div>
+      <div class="cards">
+        {% for group, items in integrations_by_group.items %}{% for integ in items %}{% if integ.pi and integ.pi.enabled %}
+        <div class="icard" style="cursor:default;">
+          <div class="icard-head" style="cursor:default;">
+            <div style="flex:1;min-width:0;">
+              <div class="icard-name">{{ integ.meta.label }}</div>
+              <div class="icard-desc">{{ group }} · {{ integ.meta.desc }}</div>
+            </div>
+            {% if integ.status == "active" %}<span class="status-pill pill-active">Connected</span>
+            {% elif integ.status == "error" %}<span class="status-pill pill-error">Error</span>
+            {% else %}<span class="status-pill pill-pending">Configured</span>{% endif %}
+          </div>
+        </div>
+        {% endif %}{% endfor %}{% endfor %}
+      </div>
+      {% endif %}
+
+      {% if is_platform %}{% for group, items in integrations_by_group.items %}
+      <div class="group-block" id="group-{{ group|slugify }}">
+        <div class="group-label">{{ group }}</div>
+        <div class="cards">
+          {% for integ in items %}
+          <div class="icard {% if integ.pi and integ.pi.enabled %}open{% endif %}" id="icard-{{ integ.type }}">
+            <div class="icard-head" onclick="toggleCard('{{ integ.type }}')">
+              <div class="icard-icon">
+                {% if integ.meta.icon == "shield" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                {% elif integ.meta.icon == "search" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                {% elif integ.meta.icon == "globe" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                {% elif integ.meta.icon == "wifi" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="var(--accent)"/></svg>
+                {% elif integ.meta.icon == "flag" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                {% elif integ.meta.icon == "rss" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1" fill="var(--accent)"/></svg>
+                {% elif integ.meta.icon == "link" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                {% elif integ.meta.icon == "share-2" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+                {% elif integ.meta.icon == "layers" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                {% elif integ.meta.icon == "zap" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                {% elif integ.meta.icon == "activity" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                {% elif integ.meta.icon == "heart" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                {% elif integ.meta.icon == "bar-chart" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                {% elif integ.meta.icon == "trending-up" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                {% elif integ.meta.icon == "monitor" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                {% elif integ.meta.icon == "database" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                {% elif integ.meta.icon == "briefcase" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                {% elif integ.meta.icon == "repeat" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                {% elif integ.meta.icon == "cpu" %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>
+                {% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>
+                {% endif %}
+              </div>
+              <div style="flex:1;min-width:0;">
+                <div class="icard-name">{{ integ.meta.label }}</div>
+                <div class="icard-desc">{{ integ.meta.desc }}</div>
+              </div>
+              {% if integ.pi %}
+                {% if integ.status == "active" %}<span class="status-pill pill-active">Active</span>
+                {% elif integ.status == "error" %}<span class="status-pill pill-error">Error</span>
+                {% else %}<span class="status-pill pill-pending">Saved</span>{% endif %}
+              {% else %}<span class="status-pill pill-unconfigured">Not set</span>{% endif %}
+              <svg class="icard-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="icard-body">
+              <form method="post" action="{% url 'settings' %}">
+                {% csrf_token %}
+                <input type="hidden" name="integration_type" value="{{ integ.type }}">
+
+                {% if "base_url" in integ.meta.fields %}
+                <div class="field-row">
+                  <div class="field-label">Base URL</div>
+                  <input type="url" name="base_url" value="{{ integ.pi.base_url|default:'' }}" placeholder="https://…">
+                </div>
+                {% endif %}
+
+                {% if "port" in integ.meta.fields %}
+                <div class="field-row">
+                  <div class="field-label">Port</div>
+                  <input type="number" name="port" value="{{ integ.pi.port|default:'' }}" placeholder="{{ integ.meta.port|default:'55000' }}" style="width:100px;">
+                </div>
+                {% endif %}
+
+                {% if "username" in integ.meta.fields %}
+                <div class="field-row">
+                  <div class="field-label">Username</div>
+                  <input type="text" name="username" value="{{ integ.cred.username|default:'' }}" autocomplete="off">
+                </div>
+                {% endif %}
+
+                {% if "password" in integ.meta.fields %}
+                <div class="field-row">
+                  <div class="field-label">Password</div>
+                  <div class="pw-row">
+                    <input type="password" name="password" id="pw-{{ integ.type }}" value="" placeholder="{% if integ.cred %}(unchanged){% else %}Enter password{% endif %}" autocomplete="new-password">
+                    <button type="button" class="pw-toggle" onclick="togglePw('pw-{{ integ.type }}',this)">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                </div>
+                {% endif %}
+
+                {% if "token" in integ.meta.fields %}
+                <div class="field-row">
+                  <div class="field-label">API Key / Token</div>
+                  <div class="pw-row">
+                    <input type="password" name="token" id="tok-{{ integ.type }}" value="" placeholder="{% if integ.cred and integ.cred.token %}••••••••••••{% else %}Paste token…{% endif %}" autocomplete="off">
+                    <button type="button" class="pw-toggle" onclick="togglePw('tok-{{ integ.type }}',this)">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                </div>
+                {% endif %}
+
+                <div class="form-actions">
+                  <div class="toggle-row" style="border:none;margin:0;padding:0;">
+                    <label class="toggle">
+                      <input type="checkbox" name="enabled" {% if integ.pi and integ.pi.enabled %}checked{% endif %}>
+                      <span class="toggle-slider"></span>
+                    </label>
+                    <span style="font-size:12px;color:var(--muted);">Enabled</span>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}{% endif %}
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════
+         TAB 2 — USER MANAGEMENT
+    ═══════════════════════════════════════════════════════════ -->
+    <div id="panel-users" class="s-panel">
+      <div class="panel" style="margin-bottom:20px;">
+        <div class="panel-head">
+          <span class="panel-title">Invite / Add User</span>
+          <span style="font-size:12px;color:var(--muted);">{{ seats_used }}{% if seats_limit %} / {{ seats_limit }}{% endif %} seats used · same rules as the <a href="{% url 'users_management' %}">Users page</a></span>
+        </div>
+        <div class="panel-body">
+          <form method="post" action="{% url 'settings' %}?tab=users">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="invite_user">
+            <div style="display:grid;grid-template-columns:1fr 1fr 160px auto;gap:10px;align-items:end;">
+              <div>
+                <div class="field-label">Username</div>
+                <input type="text" name="username" placeholder="johnsmith" autocomplete="off">
+              </div>
+              <div>
+                <div class="field-label">Email</div>
+                <input type="email" name="email" placeholder="john@company.com" autocomplete="off">
+              </div>
+              <div>
+                <div class="field-label">Role</div>
+                <select name="role">
+                  {% for val, label in roles %}
+                  <option value="{{ val }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary" style="align-self:end;">Add User</button>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:8px;">
+              If the user account doesn't exist, a pending account will be created using the email address.
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Team Members</span>
+          <span style="font-size:12px;color:var(--muted);">{{ team|length }} member{{ team|length|pluralize }}</span>
+        </div>
+        <div class="panel-body" style="padding:0 18px;">
+          {% for tu in team %}
+          <div class="user-row">
+            <div class="user-avatar">{{ tu.user.username|slice:":1"|upper }}</div>
+            <div>
+              <div class="user-name">{{ tu.user.get_full_name|default:tu.user.username }}</div>
+              <div class="user-email">{{ tu.user.email|default:"—" }}</div>
+            </div>
+            <div>
+              <span class="badge {% if tu.role == 'tenant_admin' %}badge-blue{% elif tu.role == 'soc_manager' %}badge-amber{% elif tu.role == 'soc_analyst' %}badge-green{% else %}badge-muted{% endif %}" style="font-size:10px;">
+                {{ tu.get_role_display }}
+              </span>
+              {% if not tu.user.is_active %}<span class="badge badge-muted" style="font-size:10px;margin-left:4px;">Pending</span>{% endif %}
+            </div>
+            <form method="post" action="{% url 'settings' %}?tab=users" style="display:flex;gap:6px;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="change_role">
+              <input type="hidden" name="tu_id" value="{{ tu.pk }}">
+              <select name="role" style="font-size:11px;padding:3px 6px;">
+                {% for val, label in roles %}
+                <option value="{{ val }}" {% if tu.role == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-outline btn-sm">Update</button>
+            </form>
+            <form method="post" action="{% url 'settings' %}?tab=users">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="remove_user">
+              <input type="hidden" name="tu_id" value="{{ tu.pk }}">
+              <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Remove {{ tu.user.username }} from this tenant?')">✕</button>
+            </form>
+          </div>
+          {% empty %}
+          <div class="empty" style="padding:24px 0;">No team members found.</div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:18px;">
+        <div class="panel-head"><span class="panel-title">Role Permissions</span></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>Role</th>{% for code, label in perm_columns %}<th>{{ label }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+              {% for role, label, flags in perm_table %}
+              <tr>
+                <td><span class="badge {% if role == 'tenant_admin' %}badge-blue{% elif role == 'soc_manager' %}badge-amber{% elif role == 'soc_analyst' %}badge-green{% else %}badge-muted{% endif %}">{{ label }}</span></td>
+                {% for f in flags %}<td>{% if f %}<span class="badge badge-green">✓</span>{% else %}<span class="badge badge-muted">—</span>{% endif %}</td>{% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════
+         TAB 3 — SCAN MANAGEMENT
+    ═══════════════════════════════════════════════════════════ -->
+    <div id="panel-scans" class="s-panel">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+
+        <!-- Vulnerability scan defaults -->
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Vulnerability Scan Defaults</span></div>
+          <div class="panel-body">
+            <form method="post" action="{% url 'settings' %}?tab=scans">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_scan_defaults">
+              <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">Used by every tool run (Vulnerability Scanner, Brand Protection, Monitoring) and by scheduled scans.</div>
+              <div class="field-row">
+                <div class="field-label">Default Scan Profile <span style="font-weight:400;">— fills the <code>{severity}</code> placeholder</span></div>
+                <select name="scan_profile">
+                  {% for val, label in profiles %}
+                  <option value="{{ val }}" {% if scan_config.profile == val %}selected{% endif %}>{{ label }} — {% for k, v in profile_severity.items %}{% if k == val %}{{ v }}{% endif %}{% endfor %}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field-row">
+                <div class="field-label">Default Target (pre-filled on the Vulnerability Scanner)</div>
+                <input type="text" name="default_target" value="{{ scan_config.default_target|default:'' }}" placeholder="https://app.yourdomain.com">
+              </div>
+              <div class="field-row">
+                <div class="field-label">Threads per tool <span style="font-weight:400;">— fills <code>{threads}</code></span></div>
+                <input type="number" name="threads" value="{{ scan_config.threads|default:'10' }}" min="1" max="200" style="width:80px;">
+              </div>
+              <div class="field-row">
+                <div class="field-label">Scan Timeout (seconds) <span style="font-weight:400;">— for tools without their own timeout</span></div>
+                <input type="number" name="timeout" value="{% if scan_config.timeout %}{{ scan_config.timeout }}{% else %}{{ default_timeout }}{% endif %}" min="30" max="7200" style="width:100px;">
+              </div>
+              <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px;font-size:12px;color:var(--muted2);">
+                {{ enabled_tool_count }} of {{ tool_rows|length }} tools enabled.
+                <a href="?tab=tools" onclick="switchTab('tools',document.querySelector(`.s-tab[onclick*=&quot;'tools'&quot;]`));return false;">Manage tools →</a>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save Defaults</button></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Scheduled scans -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Scheduled Scans</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('new-schedule-form').classList.toggle('hidden')">+ Schedule</button>
+          </div>
+          <div id="new-schedule-form" class="hidden" style="padding:14px 16px;border-bottom:1px solid var(--border);">
+            <form method="post" action="{% url 'settings' %}?tab=scans">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="add_schedule">
+              <div class="field-row">
+                <div class="field-label">Tool</div>
+                <select name="sched_tool" required>
+                  {% for row in tool_rows %}{% if row.on and row.t.enabled %}
+                  <option value="{{ row.t.key }}">{{ row.t.icon }} {{ row.t.name }} ({{ row.t.get_category_display }})</option>
+                  {% endif %}{% endfor %}
+                </select>
+              </div>
+              <div class="field-row">
+                <div class="field-label">Target</div>
+                <input type="text" name="sched_target" value="{{ scan_config.default_target|default:'' }}" placeholder="https://app.example.com" required>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div class="field-row">
+                  <div class="field-label">Frequency</div>
+                  <select name="sched_freq">
+                    {% for val, label in frequencies %}<option value="{{ val }}" {% if val == "weekly" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                  </select>
+                </div>
+                <div class="field-row">
+                  <div class="field-label">Profile</div>
+                  <select name="sched_profile">
+                    {% for val, label in profiles %}<option value="{{ val }}" {% if val == scan_config.profile %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">Add Schedule</button>
+            </form>
+          </div>
+          <div style="font-size:11px;color:var(--muted);padding:8px 16px;border-bottom:1px solid var(--border);">Runs via <code>manage.py run_scheduled_scans</code> (cron, every 15 min). Due scans appear in each page's Run History.</div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Tool</th><th>Target</th><th>Freq</th><th>Profile</th><th>Next Run</th><th></th></tr></thead>
+              <tbody>
+                {% for s in scheduled_scans %}
+                <tr {% if not s.active %}style="opacity:.5;"{% endif %}>
+                  <td style="font-size:12px;">{% for k, v in tool_names.items %}{% if k == s.tool %}{{ v }}{% endif %}{% endfor %}</td>
+                  <td style="font-size:12px;font-family:monospace;color:var(--muted2);" title="{{ s.target }}">{{ s.target|truncatechars:30 }}</td>
+                  <td style="font-size:12px;color:var(--muted2);">{{ s.frequency|title }}</td>
+                  <td><span class="badge badge-muted" style="font-size:10px;">{{ s.profile|title }}</span></td>
+                  <td style="font-size:11px;color:var(--muted);">{% if s.active %}{{ s.next_run|date:"M d, H:i"|default:"next pass" }}{% else %}paused{% endif %}</td>
+                  <td style="white-space:nowrap;">
+                    <form method="post" action="{% url 'settings' %}?tab=scans" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="toggle_schedule">
+                      <input type="hidden" name="schedule_id" value="{{ s.pk }}">
+                      <button type="submit" class="btn btn-outline btn-sm" title="{% if s.active %}Pause{% else %}Resume{% endif %}">{% if s.active %}❚❚{% else %}▶{% endif %}</button>
+                    </form>
+                    <form method="post" action="{% url 'settings' %}?tab=scans" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="delete_schedule">
+                      <input type="hidden" name="schedule_id" value="{{ s.pk }}">
+                      <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Remove?')">✕</button>
+                    </form>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6"><div class="empty">No scheduled scans. Click + Schedule above.</div></td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Brand protection scan settings -->
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Brand Protection Scans</span></div>
+          <div class="panel-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <div style="font-size:13px;color:var(--text);">Full brand protection settings</div>
+              <a href="{% url 'brand_protection_settings' %}" class="btn btn-outline btn-sm">Configure →</a>
+            </div>
+            <form method="post" action="{% url 'settings' %}?tab=scans">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_bp_scan">
+              <div class="toggle-row">
+                <label class="toggle"><input type="checkbox" name="bp_auto_scan" {% if scan_config.bp_auto_scan %}checked{% endif %}><span class="toggle-slider"></span></label>
+                <div class="toggle-info">
+                  <div class="toggle-label">Auto-scan new brand domains</div>
+                  <div class="toggle-sub">Run the dnstwist tool when a domain is added in Brand Protection settings</div>
+                </div>
+              </div>
+              <div class="toggle-row">
+                <label class="toggle"><input type="checkbox" name="bp_phishtank_check" {% if scan_config.bp_phishtank_check %}checked{% endif %}><span class="toggle-slider"></span></label>
+                <div class="toggle-info">
+                  <div class="toggle-label">PhishTank check on discovery</div>
+                  <div class="toggle-sub">Check new look-alike domains found by brand tools against PhishTank (needs the PhishTank integration)</div>
+                </div>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save</button></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Alert thresholds -->
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Alert Thresholds &amp; Suppression</span></div>
+          <div class="panel-body">
+            <form method="post" action="{% url 'settings' %}?tab=scans">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_alert_thresholds">
+              <div class="field-row">
+                <div class="field-label">Auto-create an incident when a scan finds severity ≥</div>
+                <select name="incident_threshold">
+                  <option value="off" {% if scan_config.incident_threshold == "off" %}selected{% endif %}>Never (off)</option>
+                  <option value="critical" {% if scan_config.incident_threshold == "critical" %}selected{% endif %}>Critical only</option>
+                  <option value="high" {% if scan_config.incident_threshold == "high" %}selected{% endif %}>High and above</option>
+                  <option value="medium" {% if scan_config.incident_threshold == "medium" %}selected{% endif %}>Medium and above</option>
+                  <option value="all" {% if scan_config.incident_threshold == "all" %}selected{% endif %}>All severities</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <div class="field-label">Don't repeat an incident for the same tool + target within (minutes)</div>
+                <input type="number" name="dedup_window" value="{{ scan_config.dedup_window|default:'60' }}" min="0" max="10080" style="width:100px;">
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px;">New incidents are sent to the channels in Preferences → Alert Notifications.</div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save</button></div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════
+         TAB — SCANNER TOOLS
+    ═══════════════════════════════════════════════════════════ -->
+    <div id="panel-tools" class="s-panel">
+      <div class="panel" style="margin-bottom:18px;">
+        <div class="panel-head">
+          <span class="panel-title">Scanner Tools</span>
+          {% if can_manage_tools %}<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('new-tool').classList.toggle('hidden')">+ Add tool</button>{% endif %}
+        </div>
+        <div class="panel-body" style="font-size:12px;color:var(--muted2);line-height:1.6;">
+          Every tool runs in a throwaway, sandboxed Docker container. Edit a tool to change its image or the exact command it runs
+          (e.g. give Nmap <code>-p- -sV</code> for a full port scan). Vulnerability and Recon tools appear on the
+          <a href="{% url 'vuln_scan' %}">Vulnerability Scanner</a>, Brand Protection tools on <a href="{% url 'brand_protection' %}">Brand Protection</a>,
+          Monitoring tools on <a href="{% url 'monitoring' %}">Monitoring</a>. The switch on each tool turns it on or off for this tenant.
+          {% if not is_platform %}Your edits apply to this tenant only; "Reset" goes back to the platform default.{% endif %}
+        </div>
+        {% if can_manage_tools %}
+        <div id="new-tool" class="hidden" style="padding:16px 18px;border-top:1px solid var(--border);">
+          <div style="font-size:13px;font-weight:600;margin-bottom:10px;">New tool</div>
+          {% include "soc/partials/tool_form.html" with row=None %}
+        </div>
+        {% endif %}
+      </div>
+
+      {% regroup tool_rows by t.get_category_display as tool_groups %}
+      {% for group in tool_groups %}
+      <div class="group-block">
+        <div class="group-label">{{ group.grouper }}</div>
+        <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr));">
+          {% for row in group.list %}
+          <div class="icard" id="tool-{{ row.t.key }}">
+            <div class="icard-head" onclick="this.parentElement.classList.toggle('open')">
+              <div class="icard-icon" style="font-size:16px;">{{ row.t.icon }}</div>
+              <div style="min-width:0;">
+                <div class="icard-name">{{ row.t.name }}
+                  {% if not row.t.builtin %}<span class="status-pill pill-pending">Custom</span>
+                  {% elif row.overridden %}<span class="status-pill pill-pending">Edited</span>{% endif %}
+                  {% if not row.t.enabled %}<span class="status-pill pill-error">Off platform-wide</span>{% endif %}
+                </div>
+                <div class="icard-desc" style="font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px;" title="{{ row.t.image }} {{ row.t.command }}">{{ row.t.image|default:"API" }} {{ row.t.command|truncatechars:60 }}</div>
+              </div>
+              <span class="status-dot {% if row.avail.available %}dot-active{% else %}dot-unconfigured{% endif %}" title="{{ row.avail.hint }}" style="margin-left:auto;"></span>
+              {% if can_toggle_tools %}
+              <form method="post" action="{% url 'settings' %}?tab=tools" onclick="event.stopPropagation()" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_tool">
+                <input type="hidden" name="key" value="{{ row.t.key }}">
+                <label class="toggle" title="Enable for this tenant"><input type="checkbox" name="enabled" {% if row.on %}checked{% endif %} onchange="this.form.submit()"><span class="toggle-slider"></span></label>
+              </form>
+              {% endif %}
+              <svg class="icard-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left:6px;"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="icard-body">
+              {% if can_manage_tools %}
+                {% include "soc/partials/tool_form.html" %}
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+                  {% if row.overridden or row.t.builtin and is_platform %}
+                  <form method="post" action="{% url 'settings' %}?tab=tools" onsubmit="return confirm('Reset {{ row.t.name }} to its default command and settings?')">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset_tool">
+                    <input type="hidden" name="key" value="{{ row.t.key }}">
+                    {% if is_platform and not row.overridden %}<input type="hidden" name="scope" value="platform">{% endif %}
+                    <button type="submit" class="btn btn-outline btn-sm">Reset to default</button>
+                  </form>
+                  {% endif %}
+                  {% if not row.t.builtin and row.t.tenant_id or not row.t.builtin and is_platform %}
+                  <form method="post" action="{% url 'settings' %}?tab=tools" onsubmit="return confirm('Delete {{ row.t.name }}?')">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_tool">
+                    <input type="hidden" name="key" value="{{ row.t.key }}">
+                    {% if not row.t.tenant_id %}<input type="hidden" name="scope" value="platform">{% endif %}
+                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                  </form>
+                  {% endif %}
+                </div>
+              {% else %}
+                <pre class="tf-preview">{{ row.t.image }} {{ row.t.command }}</pre>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════
+         TAB 4 — SYSTEM
+    ═══════════════════════════════════════════════════════════ -->
+    <div id="panel-system" class="s-panel">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+
+        <!-- Platform info -->
+        <div class="sys-section">
+          <div class="sys-section-head">Platform Info</div>
+          <div class="sys-section-body">
+            <div class="info-grid">
+              <div class="info-item">
+                <div class="info-label">Tenant</div>
+                <div class="info-value">{{ membership.tenant.name }}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Schema</div>
+                <div class="info-value" style="font-family:monospace;font-size:12px;">{{ membership.tenant.schema_name }}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Your Role</div>
+                <div class="info-value">{{ membership.get_role_display }}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Team Size</div>
+                <div class="info-value">{{ team|length }} member{{ team|length|pluralize }}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Integrations Active</div>
+                <div class="info-value">{{ active_integrations_count }}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Platform</div>
+                <div class="info-value" style="font-size:12px;">IntelData SOC v2</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data retention -->
+        <div class="sys-section">
+          <div class="sys-section-head">Data Retention</div>
+          <div class="sys-section-body">
+            <form method="post" action="{% url 'settings' %}?tab=system">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_retention">
+              <div class="field-row">
+                <div class="field-label">Keep alert logs for (days)</div>
+                <input type="number" name="alert_retention_days" value="{{ sys_config.alert_retention_days|default:'90' }}" min="7" max="3650" style="width:100px;">
+              </div>
+              <div class="field-row">
+                <div class="field-label">Keep audit log for (days)</div>
+                <input type="number" name="audit_retention_days" value="{{ sys_config.audit_retention_days|default:'365' }}" min="30" style="width:100px;">
+              </div>
+              <div class="field-row">
+                <div class="field-label">Keep scan results for (days)</div>
+                <input type="number" name="scan_retention_days" value="{{ sys_config.scan_retention_days|default:'180' }}" min="7" style="width:100px;">
+              </div>
+              <div style="font-size:11px;color:var(--muted);">Applied when you save, and on every scheduler run (<code>run_scheduled_scans</code> / <code>apply_retention</code>).</div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm" onclick="return confirm('Saving applies the limits now and permanently deletes older data. Continue?')">Save &amp; Apply</button></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Audit log snapshot -->
+        <div class="sys-section" style="grid-column:1/-1;">
+          <div class="sys-section-head" style="display:flex;align-items:center;justify-content:space-between;">
+            <span>Recent Audit Log</span>
+            <a href="{% url 'audit_log' %}" class="btn btn-outline btn-sm">View Full Log →</a>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Detail</th></tr></thead>
+              <tbody>
+                {% for entry in recent_audit %}
+                <tr>
+                  <td style="font-size:11px;color:var(--muted);white-space:nowrap;">{{ entry.created_at|date:"M d H:i" }}</td>
+                  <td style="font-size:12px;">{{ entry.user|default:"system" }}</td>
+                  <td><span class="badge badge-muted" style="font-size:10px;">{{ entry.get_action_display }}</span></td>
+                  <td style="font-size:12px;color:var(--muted2);">{{ entry.detail|default:"—"|truncatechars:60 }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4"><div class="empty">No audit log entries yet.</div></td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Danger zone -->
+        <div class="sys-section" style="grid-column:1/-1;border-color:rgba(239,68,68,.25);">
+          <div class="sys-section-head" style="color:var(--red);">Danger Zone</div>
+          <div class="sys-section-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+              <div style="background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.15);border-radius:7px;padding:14px 16px;">
+                <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">Purge All Alert Data</div>
+                <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">Permanently delete all SIEM alerts for this tenant. This cannot be undone.</div>
+                <form method="post" action="{% url 'settings' %}?tab=system" onsubmit="return confirm('Permanently delete ALL alert data? This cannot be undone.')">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="purge_alerts">
+                  <button type="submit" class="btn btn-danger btn-sm">Purge Alerts</button>
+                </form>
+              </div>
+              <div style="background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.15);border-radius:7px;padding:14px 16px;">
+                <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">Clear All Scan History</div>
+                <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">Remove all vulnerability scan results and container scan history.</div>
+                <form method="post" action="{% url 'settings' %}?tab=system" onsubmit="return confirm('Clear all scan history? This cannot be undone.')">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="purge_scans">
+                  <button type="submit" class="btn btn-danger btn-sm">Clear Scan History</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════
+         TAB 5 — PREFERENCES
+    ═══════════════════════════════════════════════════════════ -->
+    <div id="panel-prefs" class="s-panel">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+
+        <!-- Notifications -->
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Alert Notifications</span></div>
+          <div class="panel-body">
+            <form method="post" action="{% url 'settings' %}?tab=prefs">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_notifications">
+              <div class="field-row">
+                <div class="field-label">Email Alerts To</div>
+                <input type="email" name="alert_email" value="{{ prefs.alert_email|default:'' }}" placeholder="soc-team@company.com">
+              </div>
+              <div class="field-row">
+                <div class="field-label">Slack Webhook URL</div>
+                <div class="pw-row">
+                  <input type="password" name="slack_webhook" id="slack-wh" value="" placeholder="{% if prefs.slack_webhook %}(configured — leave blank to keep){% else %}https://hooks.slack.com/…{% endif %}">
+                  <button type="button" class="pw-toggle" onclick="togglePw('slack-wh',this)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field-label">PagerDuty Integration Key</div>
+                <div class="pw-row">
+                  <input type="password" name="pagerduty_key" id="pd-key" value="" placeholder="{% if prefs.pagerduty_key %}(configured — leave blank to keep){% else %}Paste routing key…{% endif %}">
+                  <button type="button" class="pw-toggle" onclick="togglePw('pd-key',this)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="field-row">
+                {% if prefs.slack_webhook or prefs.pagerduty_key %}
+                <div style="font-size:11px;color:var(--muted);margin:-4px 0 10px;">
+                  {% if prefs.slack_webhook %}<label><input type="checkbox" name="clear_slack_webhook"> Remove Slack webhook</label>{% endif %}
+                  {% if prefs.pagerduty_key %}<label style="margin-left:10px;"><input type="checkbox" name="clear_pagerduty_key"> Remove PagerDuty key</label>{% endif %}
+                </div>
+                {% endif %}
+                <div class="field-label">Webhook URL (generic, receives JSON)</div>
+                <input type="url" name="webhook_url" value="{{ prefs.webhook_url|default:'' }}" placeholder="https://…">
+              </div>
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="font-size:12px;font-weight:600;color:var(--muted2);margin-bottom:8px;">Notify when an incident has severity</div>
+                {% for sv in severities %}
+                <div class="toggle-row">
+                  <label class="toggle">
+                    <input type="checkbox" name="notify_{{ sv.0 }}" {% if sv.0 in prefs.notify_severities %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                  </label>
+                  <div class="toggle-info"><div class="toggle-label">{{ sv.1 }}</div></div>
+                </div>
+                {% endfor %}
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save Notifications</button></div>
+            </form>
+            <form method="post" action="{% url 'settings' %}?tab=prefs" style="margin-top:8px;text-align:right;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="test_notification">
+              <button type="submit" class="btn btn-outline btn-sm">Send test notification</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Display preferences -->
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Display &amp; UI Preferences</span></div>
+          <div class="panel-body">
+            <form method="post" action="{% url 'settings' %}?tab=prefs">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_display">
+              <div class="field-row">
+                <div class="field-label">Auto-refresh dashboard &amp; alerts</div>
+                <select name="dashboard_refresh">
+                  <option value="0" {% if prefs.dashboard_refresh == 0 %}selected{% endif %}>Manual only</option>
+                  <option value="30" {% if prefs.dashboard_refresh == 30 %}selected{% endif %}>Every 30 seconds</option>
+                  <option value="60" {% if prefs.dashboard_refresh == 60 %}selected{% endif %}>Every minute</option>
+                  <option value="300" {% if prefs.dashboard_refresh == 300 %}selected{% endif %}>Every 5 minutes</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <div class="field-label">Alerts per page</div>
+                <select name="alerts_per_page">
+                  <option value="25" {% if prefs.alerts_per_page == 25 %}selected{% endif %}>25</option>
+                  <option value="50" {% if prefs.alerts_per_page == 50 %}selected{% endif %}>50</option>
+                  <option value="100" {% if prefs.alerts_per_page == 100 %}selected{% endif %}>100</option>
+                  <option value="200" {% if prefs.alerts_per_page == 200 %}selected{% endif %}>200</option>
+                </select>
+              </div>
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" name="sound_alerts" {% if prefs.sound_alerts %}checked{% endif %}><span class="toggle-slider"></span></label>
+                  <div class="toggle-info"><div class="toggle-label">Sound on critical alerts</div><div class="toggle-sub">Plays on the Alerts page when a critical alert is listed</div></div>
+                </div>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" name="compact_sidebar" {% if prefs.compact_sidebar %}checked{% endif %}><span class="toggle-slider"></span></label>
+                  <div class="toggle-info"><div class="toggle-label">Compact sidebar (icons only)</div></div>
+                </div>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save Display</button></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Report settings -->
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">Automated Reports</span></div>
+          <div class="panel-body">
+            <form method="post" action="{% url 'settings' %}?tab=prefs">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_reports">
+              <div class="toggle-row">
+                <label class="toggle"><input type="checkbox" name="weekly_report" {% if prefs.weekly_report %}checked{% endif %}><span class="toggle-slider"></span></label>
+                <div class="toggle-info"><div class="toggle-label">Weekly SOC digest</div><div class="toggle-sub">Sent by <code>send_soc_reports --period weekly</code> (cron, Mondays)</div></div>
+              </div>
+              <div class="toggle-row">
+                <label class="toggle"><input type="checkbox" name="monthly_report" {% if prefs.monthly_report %}checked{% endif %}><span class="toggle-slider"></span></label>
+                <div class="toggle-info"><div class="toggle-label">Monthly executive summary</div><div class="toggle-sub">Sent by <code>send_soc_reports --period monthly</code> (cron, 1st of month)</div></div>
+              </div>
+              <div class="toggle-row">
+                <label class="toggle"><input type="checkbox" name="vuln_digest" {% if prefs.vuln_digest %}checked{% endif %}><span class="toggle-slider"></span></label>
+                <div class="toggle-info"><div class="toggle-label">Vulnerability scan digest</div><div class="toggle-sub">Emailed after each completed scan or tool run</div></div>
+              </div>
+              <div class="field-row" style="margin-top:14px;">
+                <div class="field-label">Report recipients (comma-separated emails)</div>
+                <input type="text" name="report_emails" value="{{ prefs.report_emails|default:'' }}" placeholder="ciso@company.com, soc@company.com">
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save Reports</button></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- API access -->
+        <div class="panel">
+          <div class="panel-head"><span class="panel-title">API Access</span></div>
+          <div class="panel-body">
+            <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">
+              Use the IntelData SOC REST API to integrate with your own systems and automation pipelines.
+            </div>
+            <div class="field-row">
+              <div class="field-label">Your API Token</div>
+              <div class="pw-row">
+                <input type="password" id="api-token-field" value="{{ api_token|default:'(none generated)' }}" readonly style="font-family:monospace;font-size:11px;">
+                <button type="button" class="pw-toggle" onclick="togglePw('api-token-field',this)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;">
+              <form method="post" action="{% url 'settings' %}?tab=prefs">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="regenerate_api_token">
+                <button type="submit" class="btn btn-outline btn-sm" onclick="return confirm('Regenerate API token? Existing integrations using the old token will break.')">Regenerate Token</button>
+              </form>
+              <button type="button" class="btn btn-outline btn-sm" onclick="copyToken()">Copy</button>
+            </div>
+            <div style="margin-top:14px;padding:10px 12px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.15);border-radius:6px;font-size:11px;color:var(--muted2);">
+              Send header <code style="font-size:10px;">Authorization: Token &lt;your-token&gt;</code> to these read-only endpoints:<br>
+              <code style="font-size:10px;">{% url 'api_alerts' %}</code> · <code style="font-size:10px;">{% url 'api_scan_status' %}</code> ·
+              <code style="font-size:10px;">{% url 'api_monitors' %}</code> · <code style="font-size:10px;">{% url 'risk_score' %}</code><br>
+              e.g. <code style="font-size:10px;">curl -H "Authorization: Token …" {{ request.scheme }}://{{ request.get_host }}{% url 'api_scan_status' %}</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /page -->
+</div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+function switchTab(id, el) {
+  document.querySelectorAll('.s-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.s-panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('panel-' + id).classList.add('active');
+  history.replaceState(null, '', '?tab=' + id + location.hash);
+}
+
+function previewTool(btn, key) {
+  const form = btn.closest('form');
+  const fd = new FormData(form);
+  fd.set('tool', key);
+  fd.set('target', form.querySelector('.tf-sample').value);
+  if (!form.querySelector('[name=read_only]').checked) fd.set('read_only', 'off');
+  const out = form.querySelector('.tf-preview');
+  fetch("{% url 'api_tool_preview' %}", {method: 'POST', body: fd, headers: {'X-CSRFToken': fd.get('csrfmiddlewaretoken')}})
+    .then(r => r.json()).then(d => { out.style.display = ''; out.textContent = d.ok ? d.command : ('⚠ ' + d.error); })
+    .catch(() => { out.style.display = ''; out.textContent = 'Preview failed.'; });
+}
+
+function toggleCard(type) {
+  const card = document.getElementById('icard-' + type);
+  card.classList.toggle('open');
+}
+
+function togglePw(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.type = el.type === 'password' ? 'text' : 'password';
+}
+
+function copyToken() {
+  const f = document.getElementById('api-token-field');
+  if (!f) return;
+  const orig = f.type;
+  f.type = 'text';
+  f.select();
+  document.execCommand('copy');
+  f.type = orig;
+}
+
+// Restore tab from URL param on load
+(function() {
+  const tab = new URLSearchParams(location.search).get('tab');
+  if (tab) {
+    const el = document.querySelector(`.s-tab[onclick*="'${tab}'"]`);
+    if (el) switchTab(tab, el);
+  }
+})();
+
+// Auto-open integration card if hash present
+(function() {
+  if (location.hash) {
+    const card = document.querySelector(location.hash);
+    if (card && (card.classList.contains('icard') || card.classList.contains('group-block'))) {
+      const panel = card.closest('.s-panel');
+      if (panel && !panel.classList.contains('active')) {
+        const id = panel.id.replace('panel-', '');
+        const el = document.querySelector(`.s-tab[onclick*="'${id}'"]`);
+        if (el) switchTab(id, el);
+      }
+      card.classList.add('open');
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+})();
+</script>
+{% endblock %}

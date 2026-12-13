@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IntelData — Awaiting Approval</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #070b12; --surface: #111419; --border: #1e2330; --border2: #2a3042;
+    --accent: #22d3ee; --amber: #f59e0b; --danger: #ef4444;
+    --text: #e2e8f0; --muted: #64748b;
+  }
+  body {
+    min-height: 100vh; background: var(--bg); color: var(--text);
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; opacity: .4;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px),
+                      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .card {
+    position: relative; z-index: 1; width: 100%; max-width: 460px; text-align: center;
+    background: var(--surface); border: 1px solid var(--border2); border-radius: 16px;
+    padding: 44px 36px; box-shadow: 0 32px 64px rgba(0,0,0,.5);
+  }
+  .icon {
+    width: 56px; height: 56px; margin: 0 auto 20px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(245,158,11,.12); color: var(--amber);
+  }
+  .icon.rejected { background: rgba(239,68,68,.12); color: var(--danger); }
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 10px; }
+  p { font-size: 14px; line-height: 1.6; color: var(--muted); margin-bottom: 8px; }
+  .org { color: var(--text); font-weight: 600; }
+  .actions { margin-top: 26px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 10px 18px; border-radius: 8px; font-size: 13px;
+    font-weight: 600; text-decoration: none; border: 1px solid var(--border2);
+    color: var(--text); background: transparent;
+  }
+  .btn.primary { background: var(--accent); color: #04121a; border-color: var(--accent); }
+</style>
+</head>
+<body>
+  <div class="card">
+    {% if tenant.approval_status == "rejected" %}
+      <div class="icon rejected">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+      </div>
+      <h1>Access not approved</h1>
+      <p>The organisation <span class="org">{{ tenant.name }}</span> has not been approved to use IntelData.</p>
+      <p>If you think this is a mistake, please contact the platform administrator.</p>
+    {% else %}
+      <div class="icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </div>
+      <h1>Your account is awaiting approval</h1>
+      <p>Thanks for registering <span class="org">{{ tenant.name }}</span>.</p>
+      <p>An administrator needs to approve your organisation before you can start your trial, run scans or choose a subscription. You'll get an email once it's approved.</p>
+    {% endif %}
+    <div class="actions">
+      <a href="{% url 'pending_approval' %}" class="btn primary">Check again</a>
+      <a href="{% url 'logout' %}" class="btn">Sign out</a>
+    </div>
+  </div>
+{% include "partials/whatsapp_support.html" %}
+</body>
+</html>

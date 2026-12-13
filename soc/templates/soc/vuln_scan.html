@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Vulnerability Scanner — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+
+/* Scanner-specific styles */
+.tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:18px;}
+.tool-card{background:var(--s2);border:2px solid var(--border);border-radius:10px;padding:14px;cursor:pointer;transition:border-color .15s,background .15s;position:relative;user-select:none;}
+.tool-card:hover:not(.unavailable){border-color:var(--accent);background:rgba(59,130,246,.05);}
+.tool-card.selected{border-color:var(--accent);background:rgba(59,130,246,.07);}
+.tool-card.unavailable{opacity:.5;cursor:not-allowed;}
+.tool-card input[type=radio]{position:absolute;opacity:0;pointer-events:none;}
+.avail-badge{position:absolute;top:9px;right:9px;font-size:9px;font-weight:800;padding:2px 7px;border-radius:20px;letter-spacing:.5px;text-transform:uppercase;}
+.avail-badge.ready{background:rgba(16,185,129,.15);color:var(--green);border:1px solid rgba(16,185,129,.3);}
+.avail-badge.setup{background:rgba(245,158,11,.12);color:var(--amber);border:1px solid rgba(245,158,11,.3);}
+.avail-badge.api{background:rgba(139,92,246,.12);color:#a78bfa;border:1px solid rgba(139,92,246,.3);}
+.tool-icon{font-size:22px;margin-bottom:6px;display:block;}
+.tool-name{font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px;}
+.tool-what{font-size:10px;color:var(--muted);line-height:1.5;margin-bottom:7px;}
+.tool-tags{display:flex;flex-wrap:wrap;gap:4px;}
+.tag{font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;}
+.tag.web{background:rgba(59,130,246,.15);color:var(--accent);}
+.tag.net{background:rgba(139,92,246,.15);color:#a78bfa;}
+.tag.tls{background:rgba(16,185,129,.15);color:var(--green);}
+.tag.sql{background:rgba(239,68,68,.15);color:var(--red);}
+.tag.all{background:rgba(245,158,11,.15);color:var(--amber);}
+.install-hint{font-size:10px;color:var(--muted);margin-top:7px;padding:5px 7px;background:var(--s3);border-radius:5px;font-family:monospace;display:none;}
+.tool-card.unavailable .install-hint{display:block;}
+.scan-box{background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:20px;margin-bottom:18px;}
+.step-label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:12px;}
+.opts-panel{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:12px;margin-top:10px;}
+.opts-title{font-size:10px;font-weight:700;color:var(--muted2);text-transform:uppercase;letter-spacing:.7px;margin-bottom:8px;}
+.sev{font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap;}
+.sev.critical{background:rgba(239,68,68,.15);color:var(--red);}
+.sev.high,.sev.High{background:rgba(245,158,11,.15);color:var(--amber);}
+.sev.medium,.sev.Medium{background:rgba(59,130,246,.15);color:var(--accent);}
+.sev.low,.sev.Low,.sev.info{background:rgba(16,185,129,.15);color:var(--green);}
+.sev.done{background:rgba(16,185,129,.1);color:var(--green);}
+.sev.failed{background:rgba(239,68,68,.1);color:var(--red);}
+.sev.running,.sev.pending{background:rgba(59,130,246,.1);color:var(--accent);}
+.cnt{font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;}
+.cnt.c{background:rgba(239,68,68,.15);color:var(--red);}
+.cnt.h{background:rgba(245,158,11,.15);color:var(--amber);}
+.cnt.m{background:rgba(59,130,246,.15);color:var(--accent);}
+.cnt.l{background:rgba(16,185,129,.15);color:var(--green);}
+.tool-badge{font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px;background:var(--s2);border:1px solid var(--border);color:var(--muted2);}
+.warn-box{background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.25);border-radius:8px;padding:9px 13px;font-size:11px;color:var(--amber);margin-bottom:14px;}
+</style>
+
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Vulnerability Scanner</div>
+      <div class="topbar-sub">Active security scanning across your infrastructure</div>
+    </div>
+    <div class="topbar-right">
+      <span style="font-size:11px;color:var(--muted);">
+        Docker: {% if docker_enabled %}<span style="color:var(--green);">connected</span>{% else %}<span style="color:var(--amber);">unavailable</span>{% endif %}
+        · {{ runner_tools|length }} tool{{ runner_tools|length|pluralize }}
+      </span>
+    </div>
+  </div>
+
+  <div class="page">
+    {% for msg in messages %}
+    <div class="alert-msg {% if 'error' in msg.tags or 'failed' in msg.tags %}error{% elif 'success' in msg.tags %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}
+
+    <div class="warn-box">
+      ⚠ <strong>Legal notice:</strong> Only scan systems you own or have <em>written</em> authorisation to test. Unauthorised scanning may be illegal in your jurisdiction.
+    </div>
+
+    {% if not docker_enabled %}
+    <div class="alert-msg info" style="margin-bottom:14px;">
+      🔧 <strong>Docker is not reachable on this server.</strong> Container tools can't run until it is; built-in tools fall back to locally installed binaries where available.
+    </div>
+    {% endif %}
+
+    {% include "soc/partials/tool_runner.html" %}
+
+  </div>
+</div>
+</div>
+{% endblock %}

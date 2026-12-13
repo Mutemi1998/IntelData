@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Billing & Subscription — IntelData{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:16px;}
+.plan-card{border:1px solid var(--border);border-radius:12px;padding:20px;background:var(--panel);display:flex;flex-direction:column;}
+.plan-card.current{border-color:var(--accent,#4f7cff);box-shadow:0 0 0 2px rgba(79,124,255,.15);}
+.plan-name{font-size:16px;font-weight:700;margin-bottom:4px;}
+.plan-price{font-size:28px;font-weight:800;margin:8px 0;}
+.plan-price span{font-size:13px;font-weight:500;color:var(--muted);}
+.plan-feat{font-size:12.5px;color:var(--muted);margin:4px 0;display:flex;gap:6px;align-items:flex-start;}
+.plan-feat svg{flex:0 0 auto;margin-top:2px;}
+.plan-card .btn{margin-top:auto;}
+.cycle-toggle{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.cycle-toggle button{border:0;background:transparent;padding:6px 14px;cursor:pointer;font-size:13px;color:var(--muted);}
+.cycle-toggle button.active{background:var(--accent,#4f7cff);color:#fff;}
+.usage-bar{height:8px;border-radius:4px;background:var(--border);overflow:hidden;margin-top:6px;}
+.usage-fill{height:100%;background:var(--accent,#4f7cff);}
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Billing & Subscription</div>
+      <div class="topbar-sub">Manage your plan, usage and payments</div>
+    </div>
+    <div class="topbar-right">
+      {% if stripe_enabled and subscription.tenant.stripe_customer_id %}
+      <form method="post" action="{% url 'billing_portal' %}">{% csrf_token %}
+        <button class="btn btn-secondary btn-sm">Manage billing →</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="page">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    {% if not stripe_enabled %}
+    <div class="alert-msg info">Payments are in <b>demo mode</b> — plan changes apply instantly with no charge. Set <code>STRIPE_SECRET_KEY</code> to take real payments.</div>
+    {% endif %}
+
+    <!-- Current subscription -->
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">Current Subscription</span></div>
+      <div style="padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:20px;">
+        <div>
+          <div style="font-size:12px;color:var(--muted);">Plan</div>
+          <div style="font-size:18px;font-weight:700;">{{ subscription.plan.name|default:"No plan" }}</div>
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--muted);">Status</div>
+          <div>
+            {% if subscription.status == 'active' %}<span class="badge badge-green">Active</span>
+            {% elif subscription.status == 'trial' %}<span class="badge badge-blue">Trial</span>
+            {% elif subscription.status == 'expired' or subscription.status == 'cancelled' %}<span class="badge badge-red">{{ subscription.get_status_display }}</span>
+            {% else %}<span class="badge badge-amber">{{ subscription.get_status_display|default:"—" }}</span>{% endif %}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--muted);">Renews / ends</div>
+          <div style="font-weight:600;">{{ subscription.end_date|date:"d M Y"|default:"—" }}</div>
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--muted);">Users</div>
+          <div style="font-weight:600;">{{ usage.users }} / {{ subscription.plan.max_users|default:"∞" }}</div>
+          {% if subscription.plan.max_users %}
+          <div class="usage-bar"><div class="usage-fill" style="width:{% widthratio usage.users subscription.plan.max_users 100 %}%;"></div></div>
+          {% endif %}
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--muted);">Incidents</div>
+          <div style="font-weight:600;">{{ usage.incidents }} / {{ subscription.plan.max_incidents|default:"∞" }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Plan selector -->
+    <div class="panel" style="margin-top:16px;">
+      <div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="panel-title">Available Plans</span>
+        <div class="cycle-toggle" id="cycleToggle">
+          <button type="button" class="active" data-cycle="monthly">Monthly</button>
+          <button type="button" data-cycle="yearly">Yearly <span style="opacity:.8;">(2 months free)</span></button>
+        </div>
+      </div>
+      <div style="padding:16px;">
+        {% if not is_admin %}
+        <div class="alert-msg info">Only tenant admins can change the plan.</div>
+        {% endif %}
+        <div class="plan-grid">
+          {% for plan in plans %}
+          <div class="plan-card {% if plan.id == subscription.plan_id %}current{% endif %}">
+            <div class="plan-name">{{ plan.name }}</div>
+            <div style="font-size:12px;color:var(--muted);min-height:32px;">{{ plan.description }}</div>
+            <div class="plan-price" data-monthly="{{ plan.monthly_price }}" data-yearly="{{ plan.yearly_price|default:plan.monthly_price }}">
+              ${{ plan.monthly_price }}<span>/mo</span>
+            </div>
+            <div class="plan-feat">👥 Up to {{ plan.max_users }} users</div>
+            <div class="plan-feat">🖥️ {{ plan.max_assets }} assets · {{ plan.max_incidents }} incidents</div>
+            {% for svc in plan.services.all %}
+            <div class="plan-feat">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2ea043" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              {{ svc.name }}
+            </div>
+            {% endfor %}
+            {% if plan.id == subscription.plan_id %}
+            <button class="btn btn-secondary" disabled style="margin-top:14px;">Current plan</button>
+            {% elif is_admin %}
+            <form method="post" action="{% url 'billing_checkout' plan.id %}" style="margin-top:14px;">{% csrf_token %}
+              <input type="hidden" name="cycle" class="cycle-input" value="monthly">
+              <button class="btn btn-primary" style="width:100%;">
+                {% if plan.monthly_price > subscription.plan.monthly_price %}Upgrade{% elif plan.monthly_price == 0 %}Switch{% else %}Choose{% endif %} →
+              </button>
+            </form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+(function(){
+  var toggle=document.getElementById('cycleToggle');
+  if(!toggle)return;
+  toggle.addEventListener('click',function(e){
+    var b=e.target.closest('button[data-cycle]'); if(!b)return;
+    var cycle=b.dataset.cycle;
+    toggle.querySelectorAll('button').forEach(function(x){x.classList.toggle('active',x===b);});
+    document.querySelectorAll('.cycle-input').forEach(function(i){i.value=cycle;});
+    document.querySelectorAll('.plan-price').forEach(function(p){
+      var v=cycle==='yearly'?p.dataset.yearly:p.dataset.monthly;
+      p.innerHTML='$'+v+'<span>/'+(cycle==='yearly'?'yr':'mo')+'</span>';
+    });
+  });
+})();
+</script>
+{% endblock %}
