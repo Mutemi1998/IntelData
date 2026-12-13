@@ -35,6 +35,7 @@ LEGEND
     Threat Intel ......................... /threat-intel/
     OpenCTI Hub .......................... /opencti/
     Vuln Scanner ......................... /vuln-scan/
+    Vuln Management ...................... /vuln-management/
   SERVICES
     Monitoring ........................... /monitoring/
     Endpoint Agents ...................... /intergration/agents/
@@ -86,6 +87,9 @@ LEGEND
   │
   ├── /opencti/                       OpenCTI Hub                        [NAV]
   ├── /vuln-scan/                     Vulnerability Scanner              [NAV]
+  ├── /vuln-management/               Vulnerability Management           [NAV]
+  │   ├── ?status=&severity=&target=&tool=&assignee=&overdue=&kev=&q=&sort=
+  │   └── export.csv                  Tracked vulnerabilities (filtered) [DL]
   ├── /monitoring/                    Monitoring                         [NAV]
   │
   ├── /intergration/

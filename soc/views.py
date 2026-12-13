@@ -1676,6 +1676,267 @@ def vuln_scan_view(request):
     return render(request, "soc/vuln_scan.html", ctx)
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Vulnerability Management (tracked findings from the Vuln Scanner)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_VM_SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+
+
+def _vm_filtered(request, tenant):
+    from django.db.models import Q
+    from soc.models import Vulnerability
+    g = request.GET
+    qs = Vulnerability.objects.filter(tenant=tenant).select_related("assigned_to", "incident")
+    status = g.get("status", "active")
+    if status == "active":
+        qs = qs.filter(status__in=Vulnerability.ACTIVE_STATUSES)
+    elif status == "closed":
+        qs = qs.exclude(status__in=Vulnerability.ACTIVE_STATUSES)
+    elif status in dict(Vulnerability.STATUS_CHOICES):
+        qs = qs.filter(status=status)
+    if g.get("severity") in _VM_SEV_RANK:
+        qs = qs.filter(severity=g["severity"])
+    if g.get("tool"):
+        qs = qs.filter(tool=g["tool"])
+    if g.get("target"):
+        qs = qs.filter(target=g["target"])
+    if g.get("assignee") == "me":
+        qs = qs.filter(assigned_to=request.user)
+    elif g.get("assignee") == "none":
+        qs = qs.filter(assigned_to__isnull=True)
+    elif (g.get("assignee") or "").isdigit():
+        qs = qs.filter(assigned_to_id=int(g["assignee"]))
+    if g.get("overdue"):
+        qs = qs.filter(status__in=Vulnerability.ACTIVE_STATUSES, due_date__lt=timezone.localdate())
+    if g.get("cve"):
+        qs = qs.exclude(cve="")
+    q = (g.get("q") or "").strip()
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(cve__icontains=q) | Q(target__icontains=q)
+                       | Q(location__icontains=q) | Q(template_id__icontains=q) | Q(description__icontains=q))
+    return qs, status
+
+
+def _vm_sorted(rows, sort):
+    if sort == "due":
+        return sorted(rows, key=lambda v: (v.due_date is None, v.due_date or timezone.localdate()))
+    if sort == "first_seen":
+        return sorted(rows, key=lambda v: v.first_seen)
+    if sort == "last_seen":
+        return sorted(rows, key=lambda v: v.last_seen, reverse=True)
+    # Default: risk — known-exploited first, then severity, then overdue, then CVSS.
+    return sorted(rows, key=lambda v: (not v.kev, _VM_SEV_RANK.get(v.severity, 9), not v.overdue,
+                                       -(v.cvss or 0), v.due_date or timezone.localdate()))
+
+
+@login_required
+@require_service("vuln_scanning", "Vulnerability management")
+def vuln_management_view(request):
+    from datetime import timedelta
+    from django.core.paginator import Paginator
+    from django.db.models import Avg, Count, F, Q
+    from soc import permissions, vuln_mgmt
+    from soc.models import Vulnerability, ScannerTool
+
+    m = _tenant_or_403(request)
+    tenant = m.tenant
+    can_edit = permissions.can(request, m, "incidents")
+    now = timezone.now()
+    team = list(TenantUser.objects.filter(tenant=tenant).select_related("user").order_by("user__username"))
+    team_ids = {tu.user_id for tu in team}
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        back = request.POST.get("next") or reverse("vuln_management")
+        if not back.startswith("/"):
+            back = reverse("vuln_management")
+        ip = request.META.get("REMOTE_ADDR")
+        if action == "sync":
+            permissions.require(request, m, "run_scans")
+            r = vuln_mgmt.sync_tenant(tenant)
+            AuditLog.objects.create(tenant=tenant, user=request.user, action="vuln_update",
+                                    detail=f"Synced from {r['scans']} scan(s): {r['new']} new, {r['fixed']} fixed",
+                                    ip_address=ip)
+            messages.success(request, f"Checked {r['scans']} scan(s): {r['new']} new, {r['updated']} seen again, "
+                                      f"{r['reopened']} reopened, {r['fixed']} fixed.")
+            return redirect(back)
+        if not can_edit:
+            messages.error(request, "Your role can view vulnerabilities but not change them.")
+            return redirect(back)
+
+        ids = [int(i) for i in request.POST.getlist("ids") if i.isdigit()][:1000]
+        vulns = list(Vulnerability.objects.filter(tenant=tenant, pk__in=ids))
+        if not vulns:
+            messages.error(request, "Select at least one vulnerability.")
+            return redirect(back)
+
+        if action == "update":
+            status = request.POST.get("status", "")
+            assignee = request.POST.get("assigned_to", "keep")
+            due = request.POST.get("due_date", "").strip()
+            note = request.POST.get("note", "").strip()[:2000]
+            if status and status not in dict(Vulnerability.STATUS_CHOICES):
+                status = ""
+            if assignee not in ("keep", "") and not (assignee.isdigit() and int(assignee) in team_ids):
+                messages.error(request, "Pick someone from your organisation.")
+                return redirect(back)
+            due_date = None
+            if due:
+                from datetime import date
+                try:
+                    due_date = date.fromisoformat(due)
+                except ValueError:
+                    messages.error(request, "Due date must be a date.")
+                    return redirect(back)
+            changed = []
+            for v in vulns:
+                parts = []
+                if status and status != v.status:
+                    parts.append(f"status {v.get_status_display()} → {dict(Vulnerability.STATUS_CHOICES)[status]}")
+                    v.status = status
+                    v.resolved_at = None if status in Vulnerability.ACTIVE_STATUSES else (v.resolved_at or now)
+                if assignee != "keep":
+                    new_id = int(assignee) if assignee else None
+                    if new_id != v.assigned_to_id:
+                        v.assigned_to_id = new_id
+                        parts.append("assignee changed")
+                if due_date and due_date != v.due_date:
+                    v.due_date = due_date
+                    parts.append(f"due {due_date:%Y-%m-%d}")
+                if note:
+                    parts.append("note")
+                if parts:
+                    stamp = f"[{now:%Y-%m-%d}] {request.user.get_username()}: {'; '.join(parts)}"
+                    v.notes = (v.notes + "\n" + stamp + (f" — {note}" if note else "")).strip()
+                    v.save()
+                    changed.append(v)
+            if changed:
+                AuditLog.objects.create(tenant=tenant, user=request.user, action="vuln_update",
+                                        detail=f"Updated {len(changed)} vulnerabilit{'y' if len(changed) == 1 else 'ies'}: "
+                                               + ", ".join(f"#{v.pk}" for v in changed[:20]), ip_address=ip)
+                messages.success(request, f"Updated {len(changed)} vulnerabilit{'y' if len(changed) == 1 else 'ies'}.")
+            else:
+                messages.info(request, "Nothing to change.")
+            return redirect(back)
+
+        if action == "create_incident":
+            vulns.sort(key=lambda v: _VM_SEV_RANK.get(v.severity, 9))
+            top = vulns[0]
+            targets = sorted({v.target for v in vulns})
+            title = (f"Vulnerability: {top.title} on {top.target}" if len(vulns) == 1
+                     else f"{len(vulns)} vulnerabilities on {', '.join(targets[:3])}{'…' if len(targets) > 3 else ''}")
+            lines = [f"- #{v.pk} [{v.severity}] {v.title}" + (f" ({v.cve})" if v.cve else "")
+                     + (f" — {v.location}" if v.location else "") for v in vulns[:50]]
+            inc = Incident.objects.create(
+                tenant=tenant, title=title[:300],
+                severity=top.severity if top.severity in dict(Incident.SEVERITY_CHOICES) else "medium",
+                category="vuln", affected_host=top.target[:255], assigned_to=top.assigned_to or request.user,
+                detected_at=now,
+                description="Raised from Vulnerability Management.\n\n" + "\n".join(lines))
+            Vulnerability.objects.filter(pk__in=[v.pk for v in vulns]).update(incident=inc)
+            AuditLog.objects.create(tenant=tenant, user=request.user, action="incident_create",
+                                    detail=f"#{inc.pk} from {len(vulns)} vulnerabilit{'y' if len(vulns) == 1 else 'ies'}",
+                                    ip_address=ip)
+            try:
+                from soc import notify
+                notify.notify_incident(inc)
+            except Exception:
+                pass
+            messages.success(request, f"Incident #{inc.pk} created.")
+            return redirect("incident_detail", pk=inc.pk)
+
+        messages.error(request, "Unknown action.")
+        return redirect(back)
+
+    # ── GET ────────────────────────────────────────────────────────────────
+    all_qs = Vulnerability.objects.filter(tenant=tenant)
+    active = all_qs.filter(status__in=Vulnerability.ACTIVE_STATUSES)
+    today = timezone.localdate()
+    sev_counts = dict(active.values_list("severity").annotate(n=Count("id")))
+    fixed_30 = all_qs.filter(status="fixed", resolved_at__gte=now - timedelta(days=30))
+    mttr = fixed_30.annotate(d=F("resolved_at") - F("first_seen")).aggregate(a=Avg("d"))["a"]
+    active_cves = [[c.strip() for c in row.split(",") if c.strip()]
+                   for row in active.exclude(cve="").values_list("cve", flat=True)]
+    kev_active = vuln_mgmt.kev_cves(c for row in active_cves for c in row)
+    stats = {
+        "active": active.count(),
+        "critical": sev_counts.get("critical", 0), "high": sev_counts.get("high", 0),
+        "medium": sev_counts.get("medium", 0), "low": sev_counts.get("low", 0),
+        "overdue": active.filter(due_date__lt=today).count(),
+        "due_week": active.filter(due_date__gte=today, due_date__lte=today + timedelta(days=7)).count(),
+        "unassigned": active.filter(assigned_to__isnull=True).count(),
+        "new_7": all_qs.filter(first_seen__gte=now - timedelta(days=7)).count(),
+        "fixed_30": fixed_30.count(),
+        "mttr_days": round(mttr.total_seconds() / 86400, 1) if mttr else None,
+        "kev": sum(1 for row in active_cves if kev_active.intersection(row)),
+        "total": all_qs.count(),
+        "accepted": all_qs.filter(status="accepted").count(),
+        "false_positive": all_qs.filter(status="false_positive").count(),
+    }
+    sev_max = max([stats[s] for s in ("critical", "high", "medium", "low")] + [1])
+
+    qs, status = _vm_filtered(request, tenant)
+    rows = list(qs[:5000])
+    kev_set = vuln_mgmt.kev_cves(c for v in rows for c in v.cve_list)
+    for v in rows:
+        v.kev = any(c in kev_set for c in v.cve_list)
+        v.days_open = ((v.resolved_at or now) - v.first_seen).days
+        v.due_soon = bool(v.is_active and v.due_date and today <= v.due_date <= today + timedelta(days=7))
+    if request.GET.get("kev"):
+        rows = [v for v in rows if v.kev]
+    sort = request.GET.get("sort", "risk")
+    rows = _vm_sorted(rows, sort)
+    page = Paginator(rows, 50).get_page(request.GET.get("page"))
+
+    by_target = (active.values("target").annotate(
+        n=Count("id"), crit=Count("id", filter=Q(severity="critical")), high=Count("id", filter=Q(severity="high")))
+        .order_by("-crit", "-high", "-n")[:8])
+    by_target = [{**t, "rest": t["n"] - t["crit"] - t["high"]} for t in by_target]
+    target_max = max([t["n"] for t in by_target] + [1])
+    tools = sorted(set(all_qs.values_list("tool", flat=True)))
+    params = request.GET.copy()
+    params.pop("page", None)
+
+    return render(request, "soc/vuln_management.html", {
+        "membership": m, "stats": stats, "sev_max": sev_max, "page": page, "status": status,
+        "sort": sort, "by_target": by_target, "target_max": target_max, "team": team, "can_edit": can_edit,
+        "sev_rows": [(sv, stats[sv]) for sv in ("critical", "high", "medium", "low")],
+        "severities": list(_VM_SEV_RANK),
+        "status_tabs": [("active", "Open & in progress"), ("open", "Open"), ("in_progress", "In progress"),
+                        ("fixed", "Fixed"), ("accepted", "Risk accepted"), ("false_positive", "False positive"),
+                        ("all", "All")],
+        "can_sync": permissions.can(request, m, "run_scans"),
+        "tools": [(t, ScannerTool.display_name(t, tenant.pk)) for t in tools],
+        "targets": sorted(set(all_qs.values_list("target", flat=True)))[:200],
+        "status_choices": Vulnerability.STATUS_CHOICES, "sla_days": Vulnerability.SLA_DAYS,
+        "f": request.GET, "qs": params.urlencode(), "today": today,
+        "filtered": any(request.GET.get(k) for k in ("severity", "tool", "target", "assignee", "overdue", "cve", "kev", "q"))
+                    or status != "active",
+    })
+
+
+@login_required
+def export_vuln_management_csv(request):
+    m = _tenant_or_403(request)
+    qs, _status = _vm_filtered(request, m.tenant)
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = f'attachment; filename="vulnerabilities_{timezone.localdate():%Y%m%d}.csv"'
+    w = csv.writer(response)
+    w.writerow(["ID", "Severity", "Title", "CVE", "CVSS", "Status", "Target", "Location", "Tool",
+                "Assigned to", "Due date", "Overdue", "First seen", "Last seen", "Resolved", "Times seen",
+                "Incident", "Solution"])
+    rows = sorted(qs.order_by("-last_seen")[:20000], key=lambda v: _VM_SEV_RANK.get(v.severity, 9))
+    for v in rows:
+        w.writerow([v.pk, v.severity, v.title, v.cve, v.cvss or "", v.get_status_display(), v.target,
+                    v.location, v.tool, v.assigned_to.get_username() if v.assigned_to else "",
+                    v.due_date or "", "yes" if v.overdue else "", f"{v.first_seen:%Y-%m-%d %H:%M}",
+                    f"{v.last_seen:%Y-%m-%d %H:%M}", f"{v.resolved_at:%Y-%m-%d}" if v.resolved_at else "",
+                    v.occurrences, f"#{v.incident_id}" if v.incident_id else "", v.solution[:500]])
+    AuditLog.objects.create(tenant=m.tenant, user=request.user, action="report_export",
+                            detail="Vulnerability management CSV", ip_address=request.META.get("REMOTE_ADDR"))
+    return response
+
 @login_or_token
 def api_monitors(request):
     """JSON list of the tenant's monitor checks + summary, for the AJAX UI."""

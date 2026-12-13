@@ -442,6 +442,7 @@ class AuditLog(models.Model):
         ("agent_remove",    "Agent Removed"),
         ("report_schedule", "Report Scheduled"),
         ("threat_dismiss",  "Threat Dismissed / Restored"),
+        ("vuln_update",     "Vulnerability Updated"),
     ]
 
     tenant      = models.ForeignKey("customers.Tenant", null=True, blank=True, on_delete=models.SET_NULL)
@@ -764,3 +765,73 @@ class ThreatDismissal(models.Model):
     def active(self):
         from django.utils import timezone
         return self.until is None or self.until > timezone.now()
+
+
+class Vulnerability(models.Model):
+    """
+    A tracked vulnerability: one row per distinct finding (same tool, target,
+    issue and location), de-duplicated across scans so it can be triaged,
+    assigned, given a due date and followed until it is fixed.
+    """
+    STATUS_CHOICES = [
+        ("open",           "Open"),
+        ("in_progress",    "In progress"),
+        ("fixed",          "Fixed"),
+        ("accepted",       "Risk accepted"),
+        ("false_positive", "False positive"),
+    ]
+    ACTIVE_STATUSES = ("open", "in_progress")
+    # Days to remediate, by severity (used for the due date).
+    SLA_DAYS = {"critical": 7, "high": 30, "medium": 90, "low": 180, "info": 365}
+
+    tenant       = models.ForeignKey("customers.Tenant", on_delete=models.CASCADE, related_name="vulnerabilities")
+    fingerprint  = models.CharField(max_length=64)
+    title        = models.CharField(max_length=300)
+    severity     = models.CharField(max_length=20, choices=Incident.SEVERITY_CHOICES, default="medium")
+    tool         = models.CharField(max_length=40)
+    target       = models.CharField(max_length=500)
+    location     = models.CharField(max_length=1000, blank=True, help_text="URL, host:port or package the finding was seen at")
+    template_id  = models.CharField(max_length=200, blank=True)
+    cve          = models.CharField(max_length=200, blank=True, help_text="Comma-separated CVE ids")
+    cvss         = models.FloatField(null=True, blank=True)
+    description  = models.TextField(blank=True)
+    solution     = models.TextField(blank=True)
+    references   = models.JSONField(default=list, blank=True)
+    evidence     = models.JSONField(default=dict, blank=True)
+    status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default="open", db_index=True)
+    assigned_to  = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="assigned_vulns")
+    due_date     = models.DateField(null=True, blank=True)
+    notes        = models.TextField(blank=True)
+    occurrences  = models.PositiveIntegerField(default=1)
+    first_seen   = models.DateTimeField(default=timezone.now)
+    last_seen    = models.DateTimeField(default=timezone.now)
+    resolved_at  = models.DateTimeField(null=True, blank=True)
+    reopened     = models.PositiveIntegerField(default=0, help_text="Times it came back after being fixed")
+    last_scan    = models.ForeignKey("VulnScan", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    incident     = models.ForeignKey(Incident, null=True, blank=True, on_delete=models.SET_NULL, related_name="vulnerabilities")
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-last_seen"]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "fingerprint"], name="uniq_vuln_fingerprint"),
+        ]
+        indexes = [models.Index(fields=["tenant", "status", "severity"])]
+
+    def __str__(self):
+        return f"[{self.severity}] {self.title} @ {self.target}"
+
+    @property
+    def is_active(self):
+        return self.status in self.ACTIVE_STATUSES
+
+    @property
+    def overdue(self):
+        return bool(self.is_active and self.due_date and self.due_date < timezone.localdate())
+
+    @property
+    def cve_list(self):
+        return [c.strip() for c in self.cve.split(",") if c.strip()]
+
+    def get_tool_display(self):
+        return ScannerTool.display_name(self.tool, self.tenant_id)

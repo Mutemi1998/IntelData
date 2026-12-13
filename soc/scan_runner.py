@@ -130,7 +130,7 @@ def apply_result(scan, parsed: dict):
 
 def after_scan(scan):
     """Settings-driven follow-ups once a scan has finished."""
-    for step in (_record_brand_hits, _auto_incident, _digest):
+    for step in (_record_brand_hits, _track_vulnerabilities, _auto_incident, _digest):
         try:
             step(scan)
         except Exception:  # pragma: no cover - never fail the scan over a follow-up
@@ -176,6 +176,12 @@ def _record_brand_hits(scan):
         if notes and notes not in bd.notes:
             bd.notes = (bd.notes + "\n" + notes).strip()
         bd.save()
+
+
+def _track_vulnerabilities(scan):
+    """Feed the findings into Vulnerability Management."""
+    from soc.vuln_mgmt import ingest_scan
+    ingest_scan(scan)
 
 
 def _auto_incident(scan):

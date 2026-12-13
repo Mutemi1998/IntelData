@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Vulnerability Management — IntelData SOC{% endblock %}
+{% block content %}
+<style>
+{% include "soc/css/soc_vars.css" %}
+{% include "soc/css/layout.css" %}
+/* ── Vulnerability Management page ───────────────────────────────────── */
+.vm-wrap{max-width:1400px;margin:0 auto;}
+.vm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px;}
+.vm-kpi{display:block;background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:14px 16px;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s;}
+.vm-kpi:hover{border-color:var(--accent);transform:translateY(-1px);}
+.vm-kpi .k{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+.vm-kpi .v{font-size:26px;font-weight:800;color:var(--text);margin:6px 0 2px;line-height:1;}
+.vm-kpi .s{font-size:11px;color:var(--muted2);}
+.vm-kpi.red{border-left:3px solid var(--red);}.vm-kpi.red .v{color:var(--red);}
+.vm-kpi.amber{border-left:3px solid var(--amber);}.vm-kpi.amber .v{color:var(--amber);}
+.vm-kpi.green{border-left:3px solid var(--green);}
+.vm-kpi.purple{border-left:3px solid var(--purple);}.vm-kpi.purple .v{color:var(--purple);}
+
+.vm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px;align-items:start;}
+.vm-bar{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:8px;text-decoration:none;color:inherit;}
+.vm-bar:hover .l{color:var(--accent);}
+.vm-bar .l{width:150px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vm-bar .t{flex:1;height:8px;background:var(--s3);border-radius:4px;overflow:hidden;display:flex;}
+.vm-bar .t span{display:block;height:100%;}
+.vm-bar .n{width:70px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums;}
+.c-critical{background:var(--red);}.c-high{background:var(--amber);}.c-medium{background:var(--accent);}.c-low{background:var(--green);}
+
+.vm-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.vm-chip{font-size:12px;padding:5px 12px;border-radius:999px;background:var(--s2);border:1px solid var(--border);color:var(--muted2);text-decoration:none;white-space:nowrap;}
+.vm-chip:hover{border-color:var(--accent);color:var(--accent);}
+.vm-chip.on{background:rgba(34,211,238,.1);border-color:rgba(34,211,238,.4);color:var(--accent);}
+.vm-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 18px;border-bottom:1px solid var(--border);}
+.vm-filters input[type=text]{flex:1;min-width:200px;padding:7px 10px;font-size:12px;}
+.vm-filters select{width:auto;padding:6px 9px;font-size:12px;max-width:200px;}
+.vm-filters label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted2);cursor:pointer;white-space:nowrap;}
+.vm-filters label input{width:auto;}
+
+.vm-sev{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
+.vm-sev.critical{background:rgba(239,68,68,.15);color:var(--red);}
+.vm-sev.high{background:rgba(245,158,11,.15);color:var(--amber);}
+.vm-sev.medium{background:rgba(59,130,246,.15);color:var(--accent);}
+.vm-sev.low{background:rgba(16,185,129,.12);color:var(--green);}
+.vm-sev.info{background:var(--s2);color:var(--muted);}
+.vm-st{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap;}
+.vm-st.open{background:rgba(239,68,68,.12);color:var(--red);}
+.vm-st.in_progress{background:rgba(245,158,11,.12);color:var(--amber);}
+.vm-st.fixed{background:rgba(16,185,129,.12);color:var(--green);}
+.vm-st.accepted{background:rgba(139,92,246,.12);color:var(--purple);}
+.vm-st.false_positive{background:var(--s2);color:var(--muted);}
+.vm-kev{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--red);color:#fff;letter-spacing:.3px;}
+.vm-cve{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--muted2);}
+.vm-title{color:var(--text);font-weight:500;cursor:pointer;background:none;border:none;padding:0;text-align:left;font:inherit;font-size:13px;}
+.vm-title:hover{color:var(--accent);}
+.vm-loc{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--muted);word-break:break-all;margin-top:2px;}
+.vm-sub{font-size:11px;color:var(--muted);}
+.vm-due.over{color:var(--red);font-weight:600;}
+.vm-due.soon{color:var(--amber);}
+table.vm-tbl td{padding:10px 14px;vertical-align:top;font-size:12.5px;}
+table.vm-tbl tr:hover td{background:rgba(255,255,255,.015);}
+table.vm-tbl input[type=checkbox]{width:auto;}
+.vm-sort{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin-left:auto;}
+
+.vm-bulk{position:sticky;bottom:16px;z-index:20;display:none;align-items:center;gap:10px;flex-wrap:wrap;margin:12px auto 0;padding:10px 14px;background:var(--s1);border:1px solid rgba(34,211,238,.4);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);}
+.vm-bulk.on{display:flex;}
+.vm-bulk select,.vm-bulk input{width:auto;padding:6px 9px;font-size:12px;}
+.vm-bulk .cnt{font-size:13px;font-weight:600;color:var(--accent);}
+
+.vm-pager{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);}
+.vm-pager a{color:var(--accent);text-decoration:none;margin-left:10px;}
+.vm-empty{text-align:center;padding:48px 20px;color:var(--muted);font-size:13px;}
+.vm-empty .big{font-size:34px;margin-bottom:8px;}
+.vm-empty h3{color:var(--text);margin:0 0 6px;font-size:16px;}
+
+dialog.vm-dlg{margin:auto;max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border2);border-radius:14px;background:var(--s1);color:var(--text);padding:0;width:min(760px,calc(100vw - 32px));box-shadow:0 24px 64px rgba(0,0,0,.55);}
+dialog.vm-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
+.vm-dlg header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border);}
+.vm-dlg header h3{margin:0;font-size:15px;line-height:1.4;}
+.vm-dlg header button{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;}
+.vm-dlg .body{padding:18px 20px;}
+.vm-dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--border);background:var(--s2);border-radius:0 0 14px 14px;flex-wrap:wrap;}
+.vm-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px;}
+.vm-fact{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:9px 12px;}
+.vm-fact .k{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+.vm-fact .v{font-size:13px;margin-top:3px;word-break:break-word;}
+.vm-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 6px;}
+.vm-text{font-size:13px;color:var(--muted2);white-space:pre-wrap;line-height:1.55;}
+.vm-pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;white-space:pre-wrap;word-break:break-all;color:var(--muted2);max-height:180px;overflow:auto;}
+.vm-refs{margin:0;padding-left:18px;font-size:12px;}
+.vm-refs a{color:var(--accent);word-break:break-all;}
+.vm-edit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.vm-edit label{display:block;font-size:12px;color:var(--muted2);margin-bottom:4px;}
+.vm-edit .full{grid-column:1/-1;}
+.hidden{display:none!important;}
+@media (max-width:1000px){.vm-grid{grid-template-columns:1fr;}.vm-hide-sm{display:none;}}
+@media (max-width:700px){.vm-edit{grid-template-columns:1fr;}.page{padding:16px;}}
+</style>
+<div class="app">
+{% include "soc/partials/sidebar.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Vulnerability Management</div>
+      <div class="topbar-sub">{{ stats.active }} open · {{ stats.overdue }} overdue · findings from the Vuln Scanner, tracked until fixed</div>
+    </div>
+    <div class="topbar-right">
+      {% if can_sync %}
+      <form method="post" style="display:inline;">{% csrf_token %}
+        <input type="hidden" name="action" value="sync">
+        <button class="btn btn-outline btn-sm" title="Import findings from all finished scans">↻ Sync from scans</button>
+      </form>
+      {% endif %}
+      <a class="btn btn-outline btn-sm" href="{% url 'vuln_management_csv' %}?{{ qs }}">⬇ Export CSV</a>
+      <a class="btn btn-primary btn-sm" href="{% url 'vuln_scan' %}">Run a scan →</a>
+    </div>
+  </div>
+
+  <div class="page"><div class="vm-wrap">
+    {% if messages %}{% for msg in messages %}
+    <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
+    {% endfor %}{% endif %}
+
+    {% if not stats.total %}
+    <div class="panel"><div class="vm-empty">
+      <div class="big">🛡️</div>
+      <h3>No vulnerabilities tracked yet</h3>
+      <p>Every finished scan from the <a href="{% url 'vuln_scan' %}">Vuln Scanner</a> (Nuclei, Nikto, ZAP, SQLMap, testssl.sh, Trivy…) lands here automatically.<br>
+        Findings are de-duplicated, given a due date by severity and tracked until a rescan confirms the fix.</p>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;">
+        <a class="btn btn-primary" href="{% url 'vuln_scan' %}">Run your first scan</a>
+        {% if can_sync %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="sync"><button class="btn btn-outline">↻ Import past scans</button></form>{% endif %}
+      </div>
+    </div></div>
+    {% else %}
+
+    <!-- KPIs -->
+    <div class="vm-kpis">
+      <a class="vm-kpi {% if stats.critical %}red{% elif stats.active %}amber{% else %}green{% endif %}" href="?status=active">
+        <div class="k">Open</div><div class="v">{{ stats.active }}</div>
+        <div class="s">{{ stats.new_7 }} new this week</div>
+      </a>
+      <a class="vm-kpi {% if stats.critical or stats.high %}red{% else %}green{% endif %}" href="?status=active&severity=critical">
+        <div class="k">Critical / High</div><div class="v">{{ stats.critical }} / {{ stats.high }}</div>
+        <div class="s">fix within {{ sla_days.critical }} / {{ sla_days.high }} days</div>
+      </a>
+      <a class="vm-kpi {% if stats.kev %}purple{% endif %}" href="?status=active&kev=1">
+        <div class="k">Known exploited</div><div class="v">{{ stats.kev }}</div>
+        <div class="s">on the CISA KEV list</div>
+      </a>
+      <a class="vm-kpi {% if stats.overdue %}red{% elif stats.due_week %}amber{% else %}green{% endif %}" href="?status=active&overdue=1&sort=due">
+        <div class="k">Overdue</div><div class="v">{{ stats.overdue }}</div>
+        <div class="s">{{ stats.due_week }} due in the next 7 days</div>
+      </a>
+      <a class="vm-kpi {% if stats.unassigned %}amber{% endif %}" href="?status=active&assignee=none">
+        <div class="k">Unassigned</div><div class="v">{{ stats.unassigned }}</div>
+        <div class="s">open with no owner</div>
+      </a>
+      <a class="vm-kpi green" href="?status=fixed&sort=last_seen">
+        <div class="k">Fixed (30 days)</div><div class="v">{{ stats.fixed_30 }}</div>
+        <div class="s">{% if stats.mttr_days is not None %}avg. {{ stats.mttr_days }} days to fix{% else %}no fixes yet{% endif %}</div>
+      </a>
+    </div>
+
+    <div class="vm-grid">
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Open by severity</span>
+          <span class="vm-sub">{{ stats.accepted }} risk-accepted · {{ stats.false_positive }} false positive</span></div>
+        <div style="padding:16px 18px;">
+          {% for sev, n in sev_rows %}
+          <a class="vm-bar" href="?status=active&severity={{ sev }}">
+            <span class="l" style="text-transform:capitalize;">{{ sev }}</span>
+            <span class="t"><span class="c-{{ sev }}" style="width:{% widthratio n sev_max 100 %}%;"></span></span>
+            <span class="n">{{ n }}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Most affected targets</span><span class="vm-sub">open findings</span></div>
+        <div style="padding:16px 18px;">
+          {% for t in by_target %}
+          <a class="vm-bar" href="?status=active&target={{ t.target|urlencode }}" title="{{ t.target }}">
+            <span class="l">{{ t.target }}</span>
+            <span class="t">
+              <span class="c-critical" style="width:{% widthratio t.crit target_max 100 %}%;"></span>
+              <span class="c-high" style="width:{% widthratio t.high target_max 100 %}%;"></span>
+              <span class="c-medium" style="width:{% widthratio t.rest target_max 100 %}%;"></span>
+            </span>
+            <span class="n">{{ t.n }}{% if t.crit %} <span style="color:var(--red);">· {{ t.crit }}C</span>{% endif %}</span>
+          </a>
+          {% empty %}<div class="vm-sub">No open findings — nice.</div>{% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Status chips -->
+    <div class="vm-chips">
+      {% for val, label in status_tabs %}
+      <a class="vm-chip {% if status == val %}on{% endif %}" href="?status={{ val }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+
+    <div class="panel">
+      <form method="get" class="vm-filters" id="vmFilters">
+        <input type="hidden" name="status" value="{{ status }}">
+        <input type="text" name="q" value="{{ f.q }}" placeholder="Search title, CVE, target, URL…">
+        <select name="severity">
+          <option value="">All severities</option>
+          {% for s in severities %}<option value="{{ s }}" {% if f.severity == s %}selected{% endif %}>{{ s|capfirst }}</option>{% endfor %}
+        </select>
+        <select name="target">
+          <option value="">All targets</option>
+          {% for t in targets %}<option value="{{ t }}" {% if f.target == t %}selected{% endif %}>{{ t|truncatechars:40 }}</option>{% endfor %}
+        </select>
+        <select name="tool">
+          <option value="">All tools</option>
+          {% for k, n in tools %}<option value="{{ k }}" {% if f.tool == k %}selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+        <select name="assignee">
+          <option value="">Anyone</option>
+          <option value="me" {% if f.assignee == 'me' %}selected{% endif %}>Assigned to me</option>
+          <option value="none" {% if f.assignee == 'none' %}selected{% endif %}>Unassigned</option>
+          {% for tu in team %}<option value="{{ tu.user_id }}" {% if f.assignee == tu.user_id|stringformat:'s' %}selected{% endif %}>{{ tu.user.get_full_name|default:tu.user.username }}</option>{% endfor %}
+        </select>
+        <label><input type="checkbox" name="overdue" value="1" {% if f.overdue %}checked{% endif %}> Overdue</label>
+        <label><input type="checkbox" name="kev" value="1" {% if f.kev %}checked{% endif %}> Known exploited</label>
+        <label><input type="checkbox" name="cve" value="1" {% if f.cve %}checked{% endif %}> Has CVE</label>
+        <span class="vm-sort">Sort
+          <select name="sort">
+            <option value="risk" {% if sort == 'risk' %}selected{% endif %}>Risk</option>
+            <option value="due" {% if sort == 'due' %}selected{% endif %}>Due date</option>
+            <option value="last_seen" {% if sort == 'last_seen' %}selected{% endif %}>Last seen</option>
+            <option value="first_seen" {% if sort == 'first_seen' %}selected{% endif %}>Oldest first</option>
+          </select>
+        </span>
+        <button class="btn btn-outline btn-sm">Apply</button>
+        {% if filtered %}<a class="vm-sub" href="{% url 'vuln_management' %}">Clear</a>{% endif %}
+      </form>
+
+      {% if page.object_list %}
+      <form method="post" id="vmBulkForm">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="tbl-wrap"><table class="vm-tbl">
+          <thead><tr>
+            {% if can_edit %}<th style="width:28px;"><input type="checkbox" id="vmAll" title="Select all on this page"></th>{% endif %}
+            <th>Severity</th><th>Vulnerability</th><th class="vm-hide-sm">Target</th><th>Status</th>
+            <th class="vm-hide-sm">Owner</th><th>Due</th><th class="vm-hide-sm">Seen</th>
+          </tr></thead>
+          <tbody>
+          {% for v in page.object_list %}
+          <tr>
+            {% if can_edit %}<td><input type="checkbox" name="ids" value="{{ v.pk }}" class="vm-cb"></td>{% endif %}
+            <td><span class="vm-sev {{ v.severity }}">{{ v.severity }}</span>{% if v.cvss %}<div class="vm-sub" style="margin-top:4px;">CVSS {{ v.cvss }}</div>{% endif %}</td>
+            <td style="max-width:460px;">
+              <button type="button" class="vm-title" data-open="{{ v.pk }}">{{ v.title }}</button>
+              {% if v.kev %} <span class="vm-kev" title="On CISA's Known Exploited Vulnerabilities list">KEV</span>{% endif %}
+              {% if v.reopened %} <span class="badge badge-amber" title="Came back after being fixed">reopened ×{{ v.reopened }}</span>{% endif %}
+              {% if v.incident_id %} <a class="badge badge-blue" href="{% url 'incident_detail' v.incident_id %}">INC #{{ v.incident_id }}</a>{% endif %}
+              {% if v.cve %}<div class="vm-cve">{{ v.cve }}</div>{% endif %}
+              {% if v.location %}<div class="vm-loc">{{ v.location|truncatechars:120 }}</div>{% endif %}
+            </td>
+            <td class="vm-hide-sm"><div style="word-break:break-all;">{{ v.target|truncatechars:50 }}</div><div class="vm-sub">{{ v.get_tool_display }}</div></td>
+            <td><span class="vm-st {{ v.status }}">{{ v.get_status_display }}</span></td>
+            <td class="vm-hide-sm">{% if v.assigned_to %}{{ v.assigned_to.get_full_name|default:v.assigned_to.username }}{% else %}<span class="vm-sub">—</span>{% endif %}</td>
+            <td>{% if v.is_active and v.due_date %}<span class="vm-due {% if v.overdue %}over{% elif v.due_soon %}soon{% endif %}">{{ v.due_date|date:"d M Y" }}</span>{% if v.overdue %}<div class="vm-sub" style="color:var(--red);">overdue</div>{% endif %}
+                {% elif v.resolved_at %}<span class="vm-sub">closed {{ v.resolved_at|date:"d M" }}</span>{% else %}<span class="vm-sub">—</span>{% endif %}</td>
+            <td class="vm-hide-sm"><div>{{ v.last_seen|timesince }} ago</div><div class="vm-sub">{{ v.days_open }}d open · ×{{ v.occurrences }}</div></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+
+        {% if can_edit %}
+        <div class="vm-bulk" id="vmBulk">
+          <span class="cnt"><span id="vmCnt">0</span> selected</span>
+          <select name="status" title="Status">
+            <option value="">Status: keep</option>
+            {% for val, label in status_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+          </select>
+          <select name="assigned_to" title="Owner">
+            <option value="keep">Owner: keep</option>
+            <option value="">Unassign</option>
+            {% for tu in team %}<option value="{{ tu.user_id }}">{{ tu.user.get_full_name|default:tu.user.username }}</option>{% endfor %}
+          </select>
+          <input type="date" name="due_date" title="Due date">
+          <input type="text" name="note" placeholder="Note (optional)" style="min-width:160px;">
+          <button class="btn btn-primary btn-sm" name="action" value="update">Apply</button>
+          <button class="btn btn-outline btn-sm" name="action" value="create_incident" formnovalidate>Create incident</button>
+          <button type="button" class="btn btn-outline btn-sm" id="vmClear">Cancel</button>
+        </div>
+        {% endif %}
+      </form>
+
+      <div class="vm-pager">
+        <span>{{ page.paginator.count }} vulnerabilit{{ page.paginator.count|pluralize:"y,ies" }}{% if page.paginator.num_pages > 1 %} · page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</span>
+        <span>
+          {% if page.has_previous %}<a href="?{{ qs }}&page={{ page.previous_page_number }}">← Previous</a>{% endif %}
+          {% if page.has_next %}<a href="?{{ qs }}&page={{ page.next_page_number }}">Next →</a>{% endif %}
+        </span>
+      </div>
+      {% else %}
+      <div class="vm-empty"><div class="big">✅</div>No vulnerabilities match these filters.</div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div></div>
+</div>
+</div>
+
+<!-- Detail dialog -->
+<dialog class="vm-dlg" id="vmDlg">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <input type="hidden" name="ids" id="vmDlgId">
+    <header><h3 id="vmDlgTitle"></h3><button type="button" data-close aria-label="Close">×</button></header>
+    <div class="body" id="vmDlgBody"></div>
+    {% if can_edit %}
+    <div class="body" style="border-top:1px solid var(--border);">
+      <div class="vm-edit">
+        <div><label>Status</label>
+          <select name="status" id="vmDlgStatus">{% for val, label in status_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}</select></div>
+        <div><label>Owner</label>
+          <select name="assigned_to" id="vmDlgOwner"><option value="">Unassigned</option>
+            {% for tu in team %}<option value="{{ tu.user_id }}">{{ tu.user.get_full_name|default:tu.user.username }}</option>{% endfor %}</select></div>
+        <div><label>Due date</label><input type="date" name="due_date" id="vmDlgDue"></div>
+        <div class="full"><label>Add a note</label><input type="text" name="note" placeholder="e.g. Patched in release 2.4 — waiting for rescan"></div>
+      </div>
+    </div>
+    {% endif %}
+    <footer>
+      <button type="button" class="btn btn-outline btn-sm" data-close>Close</button>
+      {% if can_edit %}
+      <button class="btn btn-outline btn-sm" name="action" value="create_incident" id="vmDlgInc">Create incident</button>
+      <button class="btn btn-primary btn-sm" name="action" value="update">Save</button>
+      {% endif %}
+    </footer>
+  </form>
+</dialog>
+
+{% for v in page.object_list %}
+<template id="vd-{{ v.pk }}" data-title="{{ v.title }}" data-status="{{ v.status }}" data-owner="{{ v.assigned_to_id|default:'' }}" data-due="{{ v.due_date|date:'Y-m-d' }}" data-incident="{{ v.incident_id|default:'' }}">
+  <div class="vm-facts">
+    <div class="vm-fact"><div class="k">Severity</div><div class="v"><span class="vm-sev {{ v.severity }}">{{ v.severity }}</span>{% if v.cvss %} · CVSS {{ v.cvss }}{% endif %}</div></div>
+    <div class="vm-fact"><div class="k">Status</div><div class="v"><span class="vm-st {{ v.status }}">{{ v.get_status_display }}</span></div></div>
+    <div class="vm-fact"><div class="k">Target</div><div class="v">{{ v.target }}</div></div>
+    <div class="vm-fact"><div class="k">Found by</div><div class="v">{{ v.get_tool_display }}{% if v.last_scan_id %} · scan #{{ v.last_scan_id }}{% endif %}</div></div>
+    <div class="vm-fact"><div class="k">First seen</div><div class="v">{{ v.first_seen|date:"d M Y H:i" }}</div></div>
+    <div class="vm-fact"><div class="k">Last seen</div><div class="v">{{ v.last_seen|date:"d M Y H:i" }} (×{{ v.occurrences }})</div></div>
+    <div class="vm-fact"><div class="k">Due</div><div class="v {% if v.overdue %}vm-due over{% endif %}">{{ v.due_date|date:"d M Y"|default:"—" }}{% if v.overdue %} · overdue{% endif %}</div></div>
+    {% if v.cve %}<div class="vm-fact"><div class="k">CVE</div><div class="v">{% for c in v.cve_list %}<a href="https://nvd.nist.gov/vuln/detail/{{ c }}" target="_blank" rel="noopener" style="color:var(--accent);">{{ c }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% if v.kev %} <span class="vm-kev">KEV</span>{% endif %}</div></div>{% endif %}
+  </div>
+  {% if v.kev %}<div class="alert-msg error" style="margin-bottom:12px;">This CVE is on CISA's Known Exploited Vulnerabilities list — attackers are using it now. Prioritise it.</div>{% endif %}
+  {% if v.location %}<div class="vm-label">Where</div><div class="vm-pre">{{ v.location }}</div>{% endif %}
+  {% if v.description %}<div class="vm-label">Description</div><div class="vm-text">{{ v.description }}</div>{% endif %}
+  {% if v.solution %}<div class="vm-label">How to fix</div><div class="vm-text">{{ v.solution }}</div>{% endif %}
+  {% if v.evidence %}<div class="vm-label">Evidence</div><div class="vm-pre">{% for k, val in v.evidence.items %}{{ k }}: {{ val }}
+{% endfor %}</div>{% endif %}
+  {% if v.references %}<div class="vm-label">References</div><ul class="vm-refs">{% for r in v.references %}<li>{% if r|slice:":4" == "http" %}<a href="{{ r }}" target="_blank" rel="noopener noreferrer">{{ r }}</a>{% else %}{{ r }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if v.incident_id %}<div class="vm-label">Incident</div><a class="badge badge-blue" href="{% url 'incident_detail' v.incident_id %}">Incident #{{ v.incident_id }} →</a>{% endif %}
+  {% if v.notes %}<div class="vm-label">History</div><div class="vm-pre">{{ v.notes }}</div>{% endif %}
+</template>
+{% endfor %}
+
+<script>
+(function () {
+  const all = document.getElementById("vmAll"), bulk = document.getElementById("vmBulk");
+  const boxes = () => Array.from(document.querySelectorAll(".vm-cb"));
+  function refresh() {
+    const n = boxes().filter(b => b.checked).length;
+    if (bulk) { bulk.classList.toggle("on", n > 0); document.getElementById("vmCnt").textContent = n; }
+    if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
+  }
+  if (all) all.addEventListener("change", () => { boxes().forEach(b => b.checked = all.checked); refresh(); });
+  boxes().forEach(b => b.addEventListener("change", refresh));
+  const clr = document.getElementById("vmClear");
+  if (clr) clr.addEventListener("click", () => { boxes().forEach(b => b.checked = false); refresh(); });
+
+  // Auto-apply filter selects
+  const fl = document.getElementById("vmFilters");
+  if (fl) fl.querySelectorAll("select, input[type=checkbox]").forEach(el => el.addEventListener("change", () => fl.submit()));
+
+  // Detail dialog
+  const dlg = document.getElementById("vmDlg");
+  function open(id) {
+    const t = document.getElementById("vd-" + id);
+    if (!t) return;
+    document.getElementById("vmDlgTitle").textContent = t.dataset.title;
+    const body = document.getElementById("vmDlgBody");
+    body.innerHTML = "";
+    body.appendChild(t.content.cloneNode(true));
+    document.getElementById("vmDlgId").value = id;
+    const st = document.getElementById("vmDlgStatus");
+    if (st) {
+      st.value = t.dataset.status;
+      document.getElementById("vmDlgOwner").value = t.dataset.owner;
+      document.getElementById("vmDlgDue").value = t.dataset.due;
+      document.getElementById("vmDlgInc").classList.toggle("hidden", !!t.dataset.incident);
+    }
+    dlg.showModal();
+    history.replaceState(null, "", "#v" + id);
+  }
+  document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => open(b.dataset.open)));
+  dlg.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener("close", () => history.replaceState(null, "", location.pathname + location.search));
+  const m = location.hash.match(/^#v(\d+)$/);
+  if (m) open(m[1]);
+})();
+</script>
+{% endblock %}

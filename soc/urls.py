@@ -60,6 +60,10 @@ urlpatterns = [
     path("api/tools/run/", views.api_tool_run, name="api_tool_run"),
     path("api/tools/preview/", views.api_tool_preview, name="api_tool_preview"),
 
+    # Vulnerability Management (tracked findings from the scanner)
+    path("vuln-management/", views.vuln_management_view, name="vuln_management"),
+    path("vuln-management/export.csv", views.export_vuln_management_csv, name="vuln_management_csv"),
+
     # OpenCTI Intelligence Hub
     path("opencti/", views.opencti_view, name="opencti"),
 
