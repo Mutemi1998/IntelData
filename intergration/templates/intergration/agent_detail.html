@@ -5,6 +5,29 @@
 <style>
 {% include "soc/css/soc_vars.css" %}
 {% include "soc/css/layout.css" %}
+
+/* ── Inventory-specific styles ──────────────────────────────── */
+.inv-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:0 0 18px; }
+.inv-details { margin:0 0 10px; }
+.inv-details > summary {
+  list-style:none; cursor:pointer; padding:11px 16px;
+  background:var(--s2); border:1px solid var(--border); border-radius:8px;
+  display:flex; justify-content:space-between; align-items:center;
+  font-weight:500; font-size:13.5px; color:var(--text); user-select:none;
+}
+.inv-details > summary::-webkit-details-marker { display:none; }
+.inv-details > summary::marker { display:none; content:""; }
+.inv-details > summary::after { content:"▸"; color:var(--muted); transition:transform .15s; }
+.inv-details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radius:0; border-bottom-color:transparent; }
+.inv-details[open] > summary::after { transform:rotate(90deg); }
+.inv-details > summary:hover { border-color:var(--accent); }
+.inv-details > .panel { margin:0; border-top-left-radius:0; border-top-right-radius:0; }
+.inv-table td { padding:6px 12px; font-size:12.5px; }
+.inv-table th { font-size:12px; }
+.inv-mono { font-family:monospace; font-size:12px; }
+.inv-state { display:inline-block; padding:1px 8px; border-radius:10px;
+             font-size:11px; background:var(--s2); color:var(--muted); }
+.inv-trunc { max-width:440px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
 <div class="app">
 {% include "soc/partials/sidebar.html" %}
@@ -32,6 +55,173 @@
       <div class="stat-card"><div class="stat-label">Version</div><div class="stat-num" style="font-size:16px;">{{ agent.version|default:"—" }}</div></div>
       <div class="stat-card"><div class="stat-label">Last seen</div><div class="stat-num" style="font-size:14px;">{{ agent.lastKeepAlive|default:"—" }}</div></div>
     </div>
+
+    {# ══════════════════════════════════════════════════════════ #}
+    {#  System inventory — independent of alerts                    #}
+    {# ══════════════════════════════════════════════════════════ #}
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">System inventory</span>
+        {% if can_rescan and inventory.has_data %}
+        <form method="post" action="{% url 'wazuh-agent-rescan' agent.id %}" style="margin-left:auto;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline btn-sm"
+                  title="Ask Wazuh to re-scan this agent now">Refresh inventory</button>
+        </form>
+        {% endif %}
+      </div>
+
+      <div class="panel-body">
+        {% if not inventory.has_data %}
+          {# ── Fresh agent: Syscollector hasn't run yet ─────────── #}
+          <div class="alert-msg info" style="margin:0;">
+          <strong>Inventory is still being collected.</strong>
+            Wazuh's Syscollector scans each agent periodically — for a machine that
+            enrolled a few minutes ago the first scan can take a while. This page
+            will populate automatically.{% if can_rescan %}
+            <form method="post" action="{% url 'wazuh-agent-rescan' agent.id %}" style="display:inline;margin-left:10px;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline btn-sm">Request scan now</button>
+            </form>{% endif %}
+          </div>
+        {% else %}
+          {# ── Summary cards ─────────────────────────────────────── #}
+          <div class="inv-summary">
+            <div class="stat-card">
+              <div class="stat-label">Operating system</div>
+              <div class="stat-num" style="font-size:15px;">
+                {{ inventory.os.os.name|default:"—" }} {{ inventory.os.os.version|default:"" }}
+              </div>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+                {{ inventory.os.architecture|default:"" }}
+                {% if inventory.os.kernel.release %}· kernel {{ inventory.os.kernel.release }}{% endif %}
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Hardware</div>
+              <div class="stat-num" style="font-size:14px;">{{ inventory.hardware.cpu.name|default:"—" }}</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+                {{ inventory.hardware.cpu.cores|default:"?" }} cores ·
+                RAM {{ inventory.hardware.ram.total|default:"—" }}
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Packages</div>
+              <div class="stat-num">{{ packages|length }}{% if packages|length >= 200 %}+{% endif %}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Open ports</div>
+              <div class="stat-num">{{ ports|length }}{% if ports|length >= 200 %}+{% endif %}</div>
+            </div>
+          </div>
+
+          {# ── Packages ─────────────────────────────────────────── #}
+          <details class="inv-details">
+            <summary>Installed packages ({{ packages|length }}{% if packages|length >= 200 %}+{% endif %})</summary>
+            <div class="panel">
+              <div class="tbl-wrap">
+                <table class="inv-table">
+                  <thead><tr><th>Name</th><th>Version</th><th>Architecture</th><th>Vendor</th><th>Format</th></tr></thead>
+                  <tbody>
+                    {% for p in packages %}
+                    <tr>
+                      <td class="inv-mono">{{ p.name|default:"—" }}</td>
+                      <td>{{ p.version|default:"—" }}</td>
+                      <td>{{ p.architecture|default:"—" }}</td>
+                      <td>{{ p.vendor|default:"—" }}</td>
+                      <td>{{ p.format|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5"><div class="empty">No packages reported.</div></td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          {# ── Processes ────────────────────────────────────────── #}
+          <details class="inv-details">
+            <summary>Running processes ({{ processes|length }}{% if processes|length >= 200 %}+{% endif %})</summary>
+            <div class="panel">
+              <div class="tbl-wrap">
+                <table class="inv-table">
+                  <thead><tr><th>PID</th><th>Name</th><th>User</th><th>Command</th><th>State</th></tr></thead>
+                  <tbody>
+                    {% for p in processes %}
+                    <tr>
+                      <td>{{ p.pid|default:"—" }}</td>
+                      <td>{{ p.name|default:"—" }}</td>
+                      <td>{% firstof p.euser p.ruser p.suser "—" %}</td>
+                      <td class="inv-mono inv-trunc" title="{{ p.cmd|default:'' }}">{{ p.cmd|default:"—" }}</td>
+                      <td><span class="inv-state">{{ p.state|default:"—" }}</span></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5"><div class="empty">No processes reported.</div></td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          {# ── Network interfaces ───────────────────────────────── #}
+          <details class="inv-details">
+            <summary>Network interfaces ({{ netiface|length }})</summary>
+            <div class="panel">
+              <div class="tbl-wrap">
+                <table class="inv-table">
+                  <thead><tr><th>Interface</th><th>MAC</th><th>State</th><th>IPv4</th><th>IPv6</th></tr></thead>
+                  <tbody>
+                    {% for n in netiface %}
+                    <tr>
+                      <td class="inv-mono">{{ n.name|default:"—" }}</td>
+                      <td class="inv-mono">{{ n.mac|default:"—" }}</td>
+                      <td><span class="inv-state">{{ n.state|default:"—" }}</span></td>
+                      <td>{% for a in n.ipv4 %}{{ a.address }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td>
+                      <td>{% for a in n.ipv6 %}{{ a.address }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5"><div class="empty">No interfaces reported.</div></td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          {# ── Open ports ───────────────────────────────────────── #}
+          <details class="inv-details">
+            <summary>Open ports ({{ ports|length }}{% if ports|length >= 200 %}+{% endif %})</summary>
+            <div class="panel">
+              <div class="tbl-wrap">
+                <table class="inv-table">
+                  <thead><tr><th>Local</th><th>Remote</th><th>Proto</th><th>Process</th><th>PID</th><th>State</th></tr></thead>
+                  <tbody>
+                    {% for p in ports %}
+                    <tr>
+                      <td class="inv-mono">{{ p.local_ip|default:"—" }}:{{ p.local_port|default:"—" }}</td>
+                      <td class="inv-mono">{{ p.remote_ip|default:"—" }}:{{ p.remote_port|default:"—" }}</td>
+                      <td>{{ p.protocol|default:"—" }}</td>
+                      <td>{{ p.process|default:"—" }}</td>
+                      <td>{{ p.pid|default:"—" }}</td>
+                      <td><span class="inv-state">{{ p.state|default:"—" }}</span></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6"><div class="empty">No ports reported.</div></td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ══════════════════════════════════════════════════════════ #}
+    {#  Recent alerts — unchanged                                   #}
+    {# ══════════════════════════════════════════════════════════ #}
     <div class="panel">
       <div class="panel-head"><span class="panel-title">Recent alerts</span></div>
       <div class="tbl-wrap">
@@ -46,7 +236,11 @@
               <td style="font-size:12px;">{{ al.rule.description|default:"—" }}</td>
             </tr>
             {% empty %}
-            <tr><td colspan="4"><div class="empty">No recent alerts for this agent.</div></td></tr>
+            <tr><td colspan="4"><div class="empty">
+              No security alerts for this agent yet. This is normal for a freshly
+              enrolled machine — Wazuh raises alerts only when a rule matches an
+              event. The system inventory above is collected independently.
+            </div></td></tr>
             {% endfor %}
           </tbody>
         </table>

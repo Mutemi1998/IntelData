@@ -2115,6 +2115,19 @@ def settings_view(request):
                 cred.token = P["token"].strip()
             cred.save()
 
+            if itype == "wazuh" and pi.enabled:
+                from django.utils import timezone
+                from intergration.wazuh.client import get_platform_wazuh_client
+                try:
+                    get_platform_wazuh_client(raise_on_error=True)
+                    PlatformIntegration.objects.filter(pk=pi.pk).update(
+                        status="active", last_error="", updated_at=timezone.now())
+                    messages.success(request, "Wazuh connection test passed.")
+                except Exception as exc:
+                    PlatformIntegration.objects.filter(pk=pi.pk).update(
+                        status="error", last_error=str(exc)[:500], updated_at=timezone.now())
+                    messages.error(request, "Wazuh connection test failed. Check the integration's last error.")
+
             audit(f"Integration {meta['label']} saved (enabled={pi.enabled})")
             messages.success(request, f"{meta['label']} integration saved.")
             return back("integrations")

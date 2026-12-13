@@ -8,7 +8,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 class WazuhAuthenticator:
 
-    def __init__(self, base_url, username, password, verify_ssl=False, port=5500):
+    def __init__(self, base_url, username, password, verify_ssl=False, port=55000):
         self.base_url   = base_url.rstrip("/")
         self.username   = username
         self.password   = password

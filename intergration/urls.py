@@ -14,6 +14,7 @@ urlpatterns = [
     path("enroll/generate/",     views.enroll_generate,             name="wazuh-enroll-generate"),
     path("enroll/script/",       views.enroll_script,               name="wazuh-enroll-script"),
     path("enroll/register/",     views.enroll_register,             name="wazuh-enroll-register"),
+    path("agents/<str:agent_id>/rescan/", views.agent_rescan_view, name="wazuh-agent-rescan"),
 
     # JSON API
     path("api/agents/",          views.api_agents,                  name="api-agents"),

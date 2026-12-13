@@ -9,6 +9,12 @@ from .wazuh.agents import get_agents, get_agents_summary, get_agent_detail
 from .wazuh.alerts import get_alerts
 from .wazuh.groups import get_enrollment_key, assign_agent_to_tenant
 
+from .wazuh.inventory import (
+    get_agent_inventory_summary, get_agent_packages,
+    get_agent_processes, get_agent_ports, get_agent_netiface,
+    get_agent_os, get_agent_hardware, request_inventory_scan,
+    InventoryAccessError,
+)
 
 def _membership(request):
     from accounts.membership import get_membership
@@ -71,23 +77,42 @@ def agents_view(request):
         "can_remove": m.role in ("tenant_admin", "soc_manager"),
     })
 
-
 @login_required
 def agent_detail_view(request, agent_id):
     tenant = _tenant_from_request(request)
     if not tenant:
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied
+
     try:
-        agent  = get_agent_detail(tenant, agent_id)
-        alerts = [a for a in get_alerts(tenant, limit=10)
-                  if str(a.get("agent", {}).get("id")) == str(agent_id)]
-        m = _membership(request)
-        return render(request, "intergration/agent_detail.html", {
-            "agent": agent, "alerts": alerts,
-            "can_remove": bool(m) and m.role in ("tenant_admin", "soc_manager")})
+        agent = get_agent_detail(tenant, agent_id)
     except PermissionError:
         return JsonResponse({"error": "Agent not found."}, status=404)
+
+    # Alerts stay as they were — this is the panel that reads "no recent alerts".
+    alerts = [a for a in get_alerts(tenant, limit=10)
+              if str(a.get("agent", {}).get("id")) == str(agent_id)]
+
+    # Inventory: cheap bundle for the summary cards + capped lists for the tabs.
+    summary = get_agent_inventory_summary(tenant, agent_id)
+
+    packages = get_agent_packages(tenant, agent_id, limit=200) if summary["has_data"] else []
+    processes = get_agent_processes(tenant, agent_id, limit=200) if summary["has_data"] else []
+    ports = get_agent_ports(tenant, agent_id, limit=200) if summary["has_data"] else []
+    netiface = get_agent_netiface(tenant, agent_id) if summary["has_data"] else []
+
+    m = _membership(request)
+    return render(request, "intergration/agent_detail.html", {
+        "agent": agent,
+        "alerts": alerts,
+        "inventory": summary,
+        "packages": packages,
+        "processes": processes,
+        "ports": ports,
+        "netiface": netiface,
+        "can_remove": bool(m) and m.role in ("tenant_admin", "soc_manager"),
+        "can_rescan": bool(m) and m.role in ("tenant_admin", "soc_manager"),
+    })
 
 
 @login_required
@@ -155,6 +180,31 @@ def enrollment_instructions_view(request):
         "wazuh_configured": is_wazuh_configured(),
     })
 
+@login_required
+def agent_rescan_view(request, agent_id):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    tenant = _tenant_from_request(request)
+    if not tenant:
+        return JsonResponse({"error": "No tenant."}, status=400)
+    m = _membership(request)
+    if not m or m.role not in ("tenant_admin", "soc_manager"):
+        return JsonResponse({"error": "Not allowed."}, status=403)
+    try:
+        ok = request_inventory_scan(tenant, agent_id)
+    except InventoryAccessError:
+        return JsonResponse({"error": "Agent not found."}, status=404)
+
+    # The detail page submits a plain form; send the user back with a message.
+    if request.headers.get("x-requested-with") != "XMLHttpRequest":
+        from django.contrib import messages
+        from django.shortcuts import redirect
+        if ok:
+            messages.success(request, "Inventory scan requested. Results appear once Wazuh finishes the scan.")
+        else:
+            messages.error(request, "Could not request an inventory scan. Wazuh may be unreachable.")
+        return redirect("wazuh-agent-detail", agent_id=agent_id)
+    return JsonResponse({"queued": ok})
 
 # ── API endpoints ─────────────────────────────────────────────────────────────
 
