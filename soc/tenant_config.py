@@ -26,6 +26,9 @@ SYS_DEFAULTS = {
 PREFS_DEFAULTS = {
     "alert_email": "", "slack_webhook": "", "pagerduty_key": "", "webhook_url": "",
     "notify_severities": ["critical", "high"],
+    "notify_alerts": True,    # new Wazuh alerts at notify_severities (background worker)
+    "notify_kev": True,       # newly found actively-exploited (CISA KEV) vulnerabilities
+    "notify_monitor": True,   # monitored services going down / recovering
     "dashboard_refresh": 60,
     "alerts_per_page": 25,
     "sound_alerts": False,

@@ -452,3 +452,84 @@ class ScannerToolLockdownTests(Base):
     def test_role_table_has_no_tool_editing(self, _svc):
         from soc.permissions import ROLE_PERMS
         self.assertFalse(any("manage_tools" in perms for perms in ROLE_PERMS.values()))
+
+
+class BackgroundAlertingTests(Base):
+    """soc/alerting.py: digests, dedupe, prefs and the worker's job bookkeeping."""
+
+    def setUp(self):
+        from soc.models import SIEMAlert
+        self.send = mock.patch("soc.notify.send_event", return_value=["email"])
+        self.sent = self.send.start(); self.addCleanup(self.send.stop)
+        now = timezone.now()
+
+        def alert(i, sev, level, minutes=5, tenant=None):
+            return SIEMAlert.objects.create(tenant=tenant or self.tenant, source="wazuh", external_id=f"x{i}",
+                                            rule_id=str(5000 + i), rule_desc=f"Rule {i}", level=level,
+                                            severity=sev, agent_name="web-1",
+                                            timestamp=now - timedelta(minutes=minutes))
+        self.alert = alert
+
+    def test_one_digest_for_many_alerts_and_never_twice(self):
+        from soc import alerting
+        for i in range(5):
+            self.alert(i, "critical", 12)
+        self.alert(9, "medium", 7)
+        self.assertEqual(alerting.notify_new_alerts(self.tenant), 5)
+        self.assertEqual(self.sent.call_count, 1)
+        kw = self.sent.call_args.kwargs
+        self.assertTrue(kw["title"].startswith("[CRITICAL] 5 new alerts on web-1"))
+        self.assertEqual(kw["severity"], "critical")
+        self.assertEqual(alerting.notify_new_alerts(self.tenant), 0)   # already covered
+        self.assertEqual(self.sent.call_count, 1)
+
+    def test_old_backlog_and_other_tenants_not_sent(self):
+        from soc import alerting
+        self.alert(1, "critical", 12, minutes=60 * 5)          # outside the 2 h window
+        self.alert(2, "critical", 12, tenant=self.other)
+        self.assertEqual(alerting.notify_new_alerts(self.tenant), 0)
+        self.sent.assert_not_called()
+
+    def test_tenant_can_turn_alert_notifications_off(self):
+        from soc import alerting, tenant_config
+        tenant_config.update(self.tenant, "prefs_config", notify_alerts=False)
+        self.alert(1, "critical", 12)
+        self.assertEqual(alerting.notify_new_alerts(self.tenant), 0)
+        self.sent.assert_not_called()
+
+    def test_exploited_vulnerability_notified_once(self):
+        from soc import alerting
+        ThreatFeedEntry.objects.create(feed="cisa_kev", ioc_type="cve", value="CVE-2021-44228")
+        vuln_mgmt.ingest_scan(_scan(self.tenant, [XSS, LOG4J]))
+        self.assertEqual(alerting.notify_exploited_vulns(self.tenant), 1)
+        self.assertIn("CVE-2021-44228", self.sent.call_args.kwargs["text"])
+        self.assertEqual(alerting.notify_exploited_vulns(self.tenant), 0)
+        self.assertEqual(self.sent.call_count, 1)
+
+    def test_service_down_then_recovered(self):
+        from soc import alerting
+        from soc.models import MonitorCheck
+        c = MonitorCheck.objects.create(tenant=self.tenant, name="Shop", target="https://shop.example",
+                                        check_type="http", status="up", notified_status="up")
+        self.assertEqual(alerting.notify_monitor_changes(self.tenant), 0)
+        MonitorCheck.objects.filter(pk=c.pk).update(status="down")
+        alerting.notify_monitor_changes(self.tenant)
+        self.assertIn("service down: Shop", self.sent.call_args.kwargs["title"])
+        alerting.notify_monitor_changes(self.tenant)          # still down: no repeat
+        self.assertEqual(self.sent.call_count, 1)
+        MonitorCheck.objects.filter(pk=c.pk).update(status="up")
+        alerting.notify_monitor_changes(self.tenant)
+        self.assertTrue(self.sent.call_args.kwargs["title"].startswith("[RESOLVED]"))
+
+    def test_worker_records_job_outcome(self):
+        from soc.management.commands import run_worker
+        from soc.models import JobRun
+        # the worker closes DB connections between jobs; inside a test transaction that must be a no-op
+        p = mock.patch.object(run_worker, "close_old_connections"); p.start(); self.addCleanup(p.stop)
+        with mock.patch.dict(run_worker.JOBS, {"alerts": (60, lambda: "3 new", 0)}):
+            self.assertTrue(run_worker.run_job("alerts"))
+        with mock.patch.dict(run_worker.JOBS, {"alerts": (60, mock.Mock(side_effect=ValueError("boom")), 0)}):
+            self.assertFalse(run_worker.run_job("alerts"))
+        row = JobRun.objects.get(name="alerts")
+        self.assertEqual((row.runs, row.failures, row.ok), (2, 1, False))
+        self.assertIn("boom", row.message)

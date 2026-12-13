@@ -80,3 +80,38 @@ def send_scan_digest(scan):
             f"Critical {scan.critical} · High {scan.high} · Medium {scan.medium} · Low {scan.low} · "
             f"Total {scan.total}\n\n" + ("\n".join(lines) or "No findings."))
     _in_background(_mail, f"IntelData SOC scan digest: {scan.target}", body, prefs["report_emails"].split(","))
+
+
+# ── Event notifications (sent by the background worker, see soc/alerting.py) ──
+
+def send_event(tenant, *, title, text, severity, event, data=None, dedup_key=None):
+    """Send one message to every channel the tenant configured. Returns the channels used.
+
+    Unlike notify_incident this does not filter on severity: the caller decides
+    whether the event is worth sending (soc/alerting.py applies the tenant's prefs).
+    """
+    prefs = tenant_config.get(tenant, "prefs_config")
+    used = []
+    if prefs.get("alert_email"):
+        _mail(f"IntelData SOC: {title}", text, prefs["alert_email"].split(","))
+        used.append("email")
+    if prefs.get("slack_webhook"):
+        _post(prefs["slack_webhook"], {"text": f"*{title}*\n{text}"})
+        used.append("slack")
+    if prefs.get("webhook_url"):
+        _post(prefs["webhook_url"], {"event": event, "title": title, "severity": severity,
+                                     "tenant": str(tenant), "text": text, "data": data or {}})
+        used.append("webhook")
+    if prefs.get("pagerduty_key") and severity in ("critical", "high"):
+        _post("https://events.pagerduty.com/v2/enqueue", {
+            "routing_key": prefs["pagerduty_key"], "event_action": "trigger",
+            "dedup_key": dedup_key or f"inteldata-{event}-{tenant.pk}",
+            "payload": {"summary": title[:1024], "source": "IntelData SOC",
+                        "severity": "critical" if severity == "critical" else "error"},
+        })
+        used.append("pagerduty")
+    if not used:
+        logger.warning("No notification channel set for tenant %s (Settings → Preferences); not delivered: %s",
+                       tenant, title)
+    return used
+

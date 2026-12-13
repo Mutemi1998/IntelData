@@ -1,0 +1,24 @@
+# IntelData background worker: alert sync + notifications, monitors, endpoint
+# CVEs, scheduled scans/reports, threat feeds, retention (manage.py run_worker).
+# Install: cp deploy/inteldata-worker.service /etc/systemd/system/ &&
+#          systemctl daemon-reload && systemctl enable --now inteldata-worker
+# Status:  systemctl status inteldata-worker; manage.py run_worker --status
+[Unit]
+Description=IntelData SOC background worker
+After=network.target docker.service inteldata.service
+Wants=docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/inteldata
+EnvironmentFile=/home/inteldata/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/env/bin/python manage.py run_worker
+Restart=always
+RestartSec=10
+TimeoutStopSec=120
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

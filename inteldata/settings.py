@@ -194,6 +194,8 @@ SUPPORT_WHATSAPP_DISPLAY = os.getenv("SUPPORT_WHATSAPP_DISPLAY", "+254 718 696 8
 ABUSECH_AUTH_KEY = os.getenv("ABUSECH_AUTH_KEY", "").strip()
 
 ENROLL_PUBLIC_URL = os.getenv("ENROLL_PUBLIC_URL", "http://199.231.191.239:8080").strip()
+# Base URL used in links inside notification emails/messages (e.g. https://soc.example.com).
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").strip()
 ENROLL_TLS_PIN = os.getenv("ENROLL_TLS_PIN", "").strip()
 # SHA-256 fingerprint (hex) of the same certificate, used by the Windows installer.
 ENROLL_TLS_CERT_SHA256 = os.getenv("ENROLL_TLS_CERT_SHA256", "").strip().lower().replace(":", "")

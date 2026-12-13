@@ -428,6 +428,22 @@ def api_alerts_json(request):
 # Incidents
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _job_status():
+    """Background worker health for Settings → System (platform admins)."""
+    from datetime import timedelta
+    from soc.models import JobRun
+    from soc.management.commands.run_worker import JOBS
+    rows = {r.name: r for r in JobRun.objects.all()}
+
+    def every(s):
+        return f"{s // 3600} h" if s >= 3600 else f"{s // 60} min"
+    alerts = rows.get("alerts")
+    ok = bool(alerts and alerts.last_end and alerts.last_end > timezone.now() - timedelta(minutes=5))
+    return {"job_runs": [{"name": n, "every": every(v[0]), "row": rows.get(n) or JobRun(name=n)}
+                         for n, v in JOBS.items()],
+            "worker_ok": ok}
+
+
 _INC_STATUS_GROUPS = {
     "open":        ["open"],
     "in_progress": ["investigating", "contained"],
@@ -2992,6 +3008,9 @@ def settings_view(request):
                 "webhook_url": P.get("webhook_url", "").strip(),
                 "notify_severities": [s_ for s_ in ["critical", "high", "medium", "low", "info"]
                                       if P.get(f"notify_{s_}")],
+                "notify_alerts":  bool(P.get("notify_alerts")),
+                "notify_kev":     bool(P.get("notify_kev")),
+                "notify_monitor": bool(P.get("notify_monitor")),
             }
             for secret in ("slack_webhook", "pagerduty_key"):
                 val = P.get(secret, "").strip()
@@ -3107,6 +3126,7 @@ def settings_view(request):
         "can_manage_users":       permissions.can(request, m, "manage_users"),
         "can_manage_tools":       permissions.can(request, m, "manage_tools"),
         "can_toggle_tools":       permissions.can(request, m, "settings"),
+        **(_job_status() if is_platform else {}),
         "is_platform":            is_platform,
         "scan_config":            scan_config,
         "profiles":               ScanSchedule.PROFILE_CHOICES,

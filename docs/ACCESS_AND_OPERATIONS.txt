@@ -44,6 +44,10 @@ No passwords are written in this file. Commands below show where to read them (r
 4. WHERE THINGS RUN
 -------------------
   IntelData app ....... systemd service "inteldata" (gunicorn), code /home/inteldata
+  Background worker ... systemd service "inteldata-worker" (manage.py run_worker):
+                        alert sync + notifications (1 min), service checks (5 min),
+                        endpoint CVEs (10 min), scheduled scans (5 min) and reports
+                        (15 min), threat feeds (1 h), data retention (daily)
   PostgreSQL .......... docker container inteldata-pg
   Wazuh ............... /home/wazuh-docker/single-node (docker compose)
   OpenCTI ............. /home/opencti-docker (docker compose)
@@ -62,6 +66,17 @@ No passwords are written in this file. Commands below show where to read them (r
   Restart / check Wazuh or OpenCTI:
       cd /home/wazuh-docker/single-node && docker compose ps     (or: docker compose up -d)
       cd /home/opencti-docker && docker compose ps
+
+  Background jobs: status and running one by hand:
+      systemctl status inteldata-worker
+      /home/env/bin/python manage.py run_worker --status
+      /home/env/bin/python manage.py run_worker --once alerts     (or: all)
+      journalctl -u inteldata-worker -f                            (live log)
+  Platform admins also see job status in Settings -> System.
+
+  Notifications: each tenant sets email / Slack / PagerDuty / webhook in
+  Settings -> Preferences -> Alert Notifications ("Send test notification"
+  checks delivery). Links in messages use PUBLIC_BASE_URL in .env.
 
   Change a Wazuh dashboard password or add a user:
       see deploy/wazuh/README.md

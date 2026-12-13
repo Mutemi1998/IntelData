@@ -1,0 +1,71 @@
+INTELDATA SOC PLATFORM - RECOMMENDATIONS
+========================================
+Written 2026-12-13, after the platform review and UX overhaul.
+Ordered by impact. [DONE] marks items already built.
+
+FIRST: THINGS A SOC CAN'T DO WITHOUT
+------------------------------------
+1. Background jobs that run without anyone logged in            [DONE 2026-12-13]
+   Alert syncing, vulnerability sync, threat feeds, scheduled scans and
+   monitoring used to run only when someone loaded a page. A critical alert at
+   2 a.m. went unnoticed until morning. Now a dedicated worker service
+   (inteldata-jobs) runs them on a schedule.
+
+2. Notifications for critical alerts                            [DONE 2026-12-13]
+   Email / WhatsApp / Slack / webhook when a critical or high alert, a
+   known-exploited (CISA KEV) vulnerability, or a service outage appears.
+   Next step: an on-call person per tenant.
+
+3. A real domain and TLS certificate
+   Self-signed certificates on ports 8443, 4443 and 5443 show browser
+   warnings and make the product look unfinished. Use e.g. soc.yourcompany.com
+   with a free Let's Encrypt certificate (certbot is already set up on this
+   server for digi.co.ke).
+
+SECURITY
+--------
+4. Two-factor login, at least for platform admins and tenant admins, plus a
+   lockout after repeated failed logins.
+
+5. Take the admin tools off the open internet.
+   OpenCTI (:4443) and the Wazuh dashboard (:5443) are public and protected
+   only by passwords. Allow only office IPs, or put them behind a VPN such as
+   Tailscale.
+
+6. Off-server backups of the platform itself: Postgres plus the Wazuh and
+   OpenCTI data volumes. Test a restore at least once. Everything currently
+   lives on one machine.
+
+7. Random default admin password.
+   The setup command (bootstrap_platform) falls back to "admin12345", which
+   is visible in the public repository. No live account uses it, but a fresh
+   install would.
+
+RELIABILITY
+-----------
+8. Watch server capacity.
+   Wazuh, OpenCTI (Elasticsearch), Postgres, the app and the scanners share
+   one server; CPU was seen at 86%. As tenants grow, move OpenCTI or Wazuh to
+   a second server and alert on disk and memory.
+
+9. Automatic tests on GitHub.
+   A GitHub Actions workflow that runs the test suite on every pull request,
+   and branch protection so main only changes through a passing PR.
+
+PRODUCT AND UX
+--------------
+10. Ask the client exactly what feels bad, or watch them use it for 15
+    minutes. Their specific complaints are the best guide.
+
+11. Response metrics: time to acknowledge and time to resolve per incident,
+    with SLA timers, shown on the dashboard and in reports.
+
+12. Monthly executive report emailed automatically to each client. The report
+    builder already exists; it needs a schedule.
+
+13. Onboarding checklist for new tenants: enroll an agent, add your domains,
+    run a first scan, invite your team. Empty dashboards make new customers
+    think the product doesn't work.
+
+14. Simplify the two heaviest pages, Threat Intel and Settings: split them
+    into clearer sections.

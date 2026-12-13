@@ -148,6 +148,8 @@ class MonitorCheck(models.Model):
     ])
     status      = models.CharField(max_length=20, choices=STATUS_CHOICES, default="unknown")
     response_ms = models.IntegerField(null=True, blank=True)
+    notified_status = models.CharField(max_length=20, blank=True, default="",
+                                       help_text="Status the last up/down notification reported")
     last_check  = models.DateTimeField(null=True, blank=True)
     uptime_24h  = models.FloatField(null=True, blank=True, help_text="% uptime last 24h")
     uptime_7d   = models.FloatField(null=True, blank=True, help_text="% uptime last 7d")
@@ -558,6 +560,7 @@ class SIEMAlert(models.Model):
     full_log    = models.TextField(blank=True)
     data        = models.JSONField(default=dict, blank=True)
     acknowledged = models.BooleanField(default=False)
+    notified_at  = models.DateTimeField(null=True, blank=True, help_text="When a notification covered this alert")
     timestamp   = models.DateTimeField(null=True, blank=True, help_text="When the alert fired at source")
     created_at  = models.DateTimeField(auto_now_add=True)
 
@@ -823,6 +826,7 @@ class Vulnerability(models.Model):
     last_seen    = models.DateTimeField(default=timezone.now)
     resolved_at  = models.DateTimeField(null=True, blank=True)
     reopened     = models.PositiveIntegerField(default=0, help_text="Times it came back after being fixed")
+    notified_at = models.DateTimeField(null=True, blank=True)
     last_scan    = models.ForeignKey("VulnScan", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     incident     = models.ForeignKey(Incident, null=True, blank=True, on_delete=models.SET_NULL, related_name="vulnerabilities")
     updated_at   = models.DateTimeField(auto_now=True)
@@ -851,3 +855,20 @@ class Vulnerability(models.Model):
 
     def get_tool_display(self):
         return ScannerTool.display_name(self.tool, self.tenant_id)
+
+
+class JobRun(models.Model):
+    """Last run of each background job (manage.py run_worker); shown to platform admins."""
+    name       = models.CharField(max_length=50, unique=True)
+    last_start = models.DateTimeField(null=True, blank=True)
+    last_end   = models.DateTimeField(null=True, blank=True)
+    ok         = models.BooleanField(default=True)
+    message    = models.TextField(blank=True)
+    runs       = models.PositiveIntegerField(default=0)
+    failures   = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({'ok' if self.ok else 'failed'})"

@@ -648,6 +648,27 @@
          TAB 4 — SYSTEM
     ═══════════════════════════════════════════════════════════ -->
     <div id="panel-system" class="s-panel">
+      {% if is_platform and job_runs %}
+      <div class="sys-section" style="margin-bottom:18px;">
+        <div class="sys-section-head">Background jobs {% if worker_ok %}<span class="status-pill pill-active" style="margin-left:8px;">Worker running</span>{% else %}<span class="status-pill pill-error" style="margin-left:8px;">Worker not running</span>{% endif %}</div>
+        <div class="sys-section-body" style="padding:0;">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead><tr><th style="text-align:left;padding:8px 14px;">Job</th><th style="text-align:left;">Every</th><th style="text-align:left;">Last finished</th><th style="text-align:left;">Result</th></tr></thead>
+            <tbody>
+            {% for j in job_runs %}
+              <tr style="border-top:1px solid var(--border);">
+                <td style="padding:8px 14px;font-family:monospace;">{{ j.name }}</td>
+                <td>{{ j.every }}</td>
+                <td>{% if j.row.last_end %}<time data-rel datetime="{{ j.row.last_end|date:'c' }}">{{ j.row.last_end|date:"d M H:i" }}</time>{% else %}never{% endif %}</td>
+                <td style="padding-right:14px;">{% if not j.row.last_end %}<span style="color:var(--muted)">waiting</span>{% elif j.row.ok %}<span style="color:var(--green)">ok</span>{% else %}<span style="color:var(--red)">failed</span>{% endif %}
+                  <span style="color:var(--muted);">{{ j.row.message|truncatechars:90 }}</span></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
 
         <!-- Platform info -->
@@ -808,7 +829,7 @@
                 <input type="url" name="webhook_url" value="{{ prefs.webhook_url|default:'' }}" placeholder="https://…">
               </div>
               <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-                <div style="font-size:12px;font-weight:600;color:var(--muted2);margin-bottom:8px;">Notify when an incident has severity</div>
+                <div style="font-size:12px;font-weight:600;color:var(--muted2);margin-bottom:8px;">Notify for incidents and alerts with severity</div>
                 {% for sv in severities %}
                 <div class="toggle-row">
                   <label class="toggle">
@@ -818,6 +839,22 @@
                   <div class="toggle-info"><div class="toggle-label">{{ sv.1 }}</div></div>
                 </div>
                 {% endfor %}
+              </div>
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="font-size:12px;font-weight:600;color:var(--muted2);margin-bottom:4px;">Also notify, around the clock</div>
+                <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Checked every minute by the background worker. Several events at once arrive as one message.</div>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" name="notify_alerts" {% if prefs.notify_alerts %}checked{% endif %}><span class="toggle-slider"></span></label>
+                  <div class="toggle-info"><div class="toggle-label">New Wazuh alerts</div><div class="toggle-sub">At the severities ticked above</div></div>
+                </div>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" name="notify_kev" {% if prefs.notify_kev %}checked{% endif %}><span class="toggle-slider"></span></label>
+                  <div class="toggle-info"><div class="toggle-label">Actively exploited vulnerabilities</div><div class="toggle-sub">A newly found CVE is on CISA's Known Exploited list</div></div>
+                </div>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" name="notify_monitor" {% if prefs.notify_monitor %}checked{% endif %}><span class="toggle-slider"></span></label>
+                  <div class="toggle-info"><div class="toggle-label">Services down or recovered</div><div class="toggle-sub">From Monitoring → Service Checks</div></div>
+                </div>
               </div>
               <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save Notifications</button></div>
             </form>

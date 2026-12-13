@@ -43,7 +43,8 @@ def platform_context(request):
             try:
                 from soc.models import SIEMAlert
                 from intergration.wazuh import indexer
-                indexer.sync_in_background(membership.tenant)
+                if not worker_running():   # fallback when the background worker is down
+                    indexer.sync_in_background(membership.tenant)
                 ctx["open_alerts_count"] = SIEMAlert.badge_queryset(membership.tenant).count()
             except Exception:
                 pass
@@ -57,3 +58,20 @@ def platform_context(request):
         pass
 
     return ctx
+
+
+_WORKER_SEEN = [0.0, False]   # [checked at (monotonic), running?] per process
+
+
+def worker_running():
+    """True when manage.py run_worker finished an alerts run in the last 5 minutes (cached 60 s)."""
+    import time
+    from datetime import timedelta
+    from django.utils import timezone
+    now = time.monotonic()
+    if now - _WORKER_SEEN[0] > 60:
+        from soc.models import JobRun
+        _WORKER_SEEN[:] = [now, JobRun.objects.filter(
+            name="alerts", last_end__gte=timezone.now() - timedelta(minutes=5)).exists()]
+    return _WORKER_SEEN[1]
+
