@@ -121,7 +121,6 @@ def dashboard(request):
         ctx["brand_domains"]     = BrandDomain.objects.filter(tenant=tenant, status__in=["new", "confirmed"]).count()
         ctx["patch_missing"]     = PatchStatus.objects.filter(tenant=tenant, status="missing").count()
         ctx["team_members"]      = TenantUser.objects.filter(tenant=tenant).select_related("user")[:8]
-        ctx["open_alerts_count"] = ctx["open_incidents"]
 
         # Wazuh alerts
         try:
@@ -144,25 +143,157 @@ def dashboard(request):
 # Alerts
 # ─────────────────────────────────────────────────────────────────────────────
 
+_ALERT_SEV_ORDER = ["critical", "high", "medium", "low", "info"]
+_ALERT_RANGES = {"1h": 1, "24h": 24, "7d": 24 * 7, "30d": 24 * 30, "all": None}
+
+
+def _alerts_filtered(request, tenant):
+    from datetime import timedelta
+    from django.db.models import Q
+    from soc.models import SIEMAlert
+    g = request.GET
+    defaults = not any(k in g for k in ("status", "min_sev", "range", "agent", "q"))
+    status = g.get("status", "new")
+    min_sev = g.get("min_sev", "medium")
+    rng = g.get("range", "24h") if g.get("range", "24h") in _ALERT_RANGES else "24h"
+    qs = SIEMAlert.objects.filter(tenant=tenant)
+    if status == "new":
+        qs = qs.filter(acknowledged=False)
+    elif status == "acknowledged":
+        qs = qs.filter(acknowledged=True)
+    if min_sev in _ALERT_SEV_ORDER:
+        qs = qs.filter(severity__in=_ALERT_SEV_ORDER[:_ALERT_SEV_ORDER.index(min_sev) + 1])
+    if _ALERT_RANGES[rng]:
+        qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=_ALERT_RANGES[rng]))
+    if g.get("agent"):
+        qs = qs.filter(agent_name=g["agent"])
+    q = (g.get("q") or "").strip()
+    if q:
+        cond = (Q(rule_desc__icontains=q) | Q(rule_id=q) | Q(full_log__icontains=q)
+                | Q(agent_name__icontains=q))
+        if _is_ip(q):
+            cond |= Q(source_ip=q)
+        qs = qs.filter(cond)
+    return qs, {"status": status, "min_sev": min_sev, "range": rng, "defaults": defaults}
+
+
+def _is_ip(v):
+    import ipaddress
+    try:
+        ipaddress.ip_address(v)
+        return True
+    except ValueError:
+        return False
+
+
 @login_required
 def alerts_view(request):
+    from datetime import timedelta
+    from django.core.paginator import Paginator
+    from django.db.models import Count
+    from soc import permissions
+    from soc.models import SIEMAlert
+    from intergration.wazuh import indexer
+
     m = _tenant_or_403(request)
     tenant = m.tenant
+    can_edit = permissions.can(request, m, "incidents")
+    ip = request.META.get("REMOTE_ADDR")
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        back = request.POST.get("next") or reverse("alerts")
+        if not back.startswith("/"):
+            back = reverse("alerts")
+        if action == "sync":
+            r = indexer.sync_tenant_alerts(tenant, force=True)
+            if r["error"] == "not_configured":
+                messages.error(request, "The Wazuh Indexer isn't connected yet (Settings → Integrations).")
+            elif r["error"]:
+                messages.error(request, f"Couldn't fetch alerts: {r['error']}")
+            else:
+                messages.success(request, f"Fetched {r['new']} new alert(s) from Wazuh.")
+            return redirect(back)
+        if not can_edit:
+            messages.error(request, "Your role can view alerts but not change them.")
+            return redirect(back)
+        ids = [int(i) for i in request.POST.getlist("ids") if i.isdigit()][:2000]
+        alerts = SIEMAlert.objects.filter(tenant=tenant, pk__in=ids)
+        if not ids or not alerts.exists():
+            messages.error(request, "Select at least one alert.")
+            return redirect(back)
+        if action in ("acknowledge", "reopen"):
+            n = alerts.update(acknowledged=(action == "acknowledge"))
+            AuditLog.objects.create(tenant=tenant, user=request.user, action="alert_update",
+                                    detail=f"{'Acknowledged' if action == 'acknowledge' else 'Reopened'} {n} alert(s)",
+                                    ip_address=ip)
+            messages.success(request, f"{'Acknowledged' if action == 'acknowledge' else 'Reopened'} {n} alert(s).")
+            return redirect(back)
+        if action == "create_incident":
+            rows = sorted(alerts[:200], key=lambda a: _ALERT_SEV_ORDER.index(a.severity)
+                          if a.severity in _ALERT_SEV_ORDER else 9)
+            top = rows[0]
+            agents = sorted({a.agent_name for a in rows if a.agent_name})
+            title = (f"Alert: {top.rule_desc} on {top.agent_name}" if len(rows) == 1
+                     else f"{len(rows)} alerts on {', '.join(agents[:3]) or 'endpoints'}")
+            lines = [f"- [{a.severity}] {a.timestamp:%Y-%m-%d %H:%M} {a.agent_name}: {a.rule_desc} "
+                     f"(rule {a.rule_id}, level {a.level})" + (f" from {a.source_ip}" if a.source_ip else "")
+                     for a in rows[:50]]
+            inc = Incident.objects.create(
+                tenant=tenant, title=title[:300],
+                severity=top.severity if top.severity in dict(Incident.SEVERITY_CHOICES) else "medium",
+                category="other", affected_host=(top.agent_name or "")[:255], source_ip=top.source_ip,
+                assigned_to=request.user, detected_at=top.timestamp or timezone.now(),
+                description="Raised from Alerts.\n\n" + "\n".join(lines))
+            alerts.update(acknowledged=True)
+            AuditLog.objects.create(tenant=tenant, user=request.user, action="incident_create",
+                                    detail=f"#{inc.pk} from {len(rows)} alert(s)", ip_address=ip)
+            try:
+                from soc import notify
+                notify.notify_incident(inc)
+            except Exception:
+                pass
+            messages.success(request, f"Incident #{inc.pk} created; its alerts were acknowledged.")
+            return redirect("incident_detail", pk=inc.pk)
+        messages.error(request, "Unknown action.")
+        return redirect(back)
+
+    # ── GET ────────────────────────────────────────────────────────────────
+    configured = indexer.is_configured()
+    sync_error = None
+    if configured:
+        sync_error = indexer.sync_tenant_alerts(tenant).get("error")   # throttled to once a minute
 
     from soc import tenant_config
     prefs = tenant_config.get(tenant, "prefs_config")
-    try:
-        from intergration.wazuh.alerts import get_alerts
-        alerts = get_alerts(tenant, limit=int(prefs.get("alerts_per_page") or 25))
-    except Exception:
-        alerts = []
+    per_page = max(10, min(int(prefs.get("alerts_per_page") or 50), 200))
+    qs, f = _alerts_filtered(request, tenant)
+    page = Paginator(qs.order_by("-timestamp", "-pk"), per_page).get_page(request.GET.get("page"))
+
+    day = SIEMAlert.objects.filter(tenant=tenant, timestamp__gte=timezone.now() - timedelta(hours=24))
+    sev24 = dict(day.values_list("severity").annotate(n=Count("id")))
+    stats = {
+        "badge": SIEMAlert.badge_queryset(tenant).count(),
+        "day_total": sum(sev24.values()),
+        "crit_high": sev24.get("critical", 0) + sev24.get("high", 0),
+        "agents": day.exclude(agent_name="").values("agent_name").distinct().count(),
+        "unacked": SIEMAlert.objects.filter(tenant=tenant, acknowledged=False).count(),
+        "total": SIEMAlert.objects.filter(tenant=tenant).count(),
+    }
+    top_rules = (day.values("rule_id", "rule_desc").annotate(n=Count("id")).order_by("-n")[:5])
+    params = request.GET.copy()
+    params.pop("page", None)
+    is_platform = getattr(request.user, "is_platform_admin", False) or request.user.is_superuser
 
     return render(request, "soc/alerts.html", {
-        "alerts":       alerts,
-        "membership":   m,
+        "membership": m, "page": page, "f": f, "g": request.GET, "stats": stats, "top_rules": top_rules,
+        "configured": configured, "sync_error": sync_error, "is_platform": is_platform,
+        "can_edit": can_edit, "qs": params.urlencode(),
+        "agents": sorted(set(SIEMAlert.objects.filter(tenant=tenant).exclude(agent_name="")
+                             .values_list("agent_name", flat=True)))[:200],
+        "severities": _ALERT_SEV_ORDER, "ranges": list(_ALERT_RANGES),
         "auto_refresh": True,
-        "play_sound":   prefs.get("sound_alerts") and any(
-            (a.get("severity") if isinstance(a, dict) else "") == "critical" for a in alerts),
+        "play_sound": prefs.get("sound_alerts") and any(a.severity == "critical" for a in page.object_list),
     })
 
 
@@ -790,16 +921,18 @@ def patch_management_view(request):
             if client is None:
                 messages.warning(request, "Wazuh isn't connected. Connect a Wazuh manager in Settings → Integrations to pull patch/CVE data from your endpoints.")
                 return redirect("patch_management")
-            agents = get_agents(tenant)
+            agents = [a for a in get_agents(tenant) if str(a.get("id")) != "000"]
+            # Wazuh 4.8+ keeps Vulnerability Detector results in the Wazuh Indexer.
+            from intergration.wazuh import indexer
+            try:
+                vcounts = indexer.vulnerability_counts([a.get("id") for a in agents])
+            except indexer.IndexerError:
+                vcounts = {}
+            if not indexer.is_configured():
+                messages.warning(request, "Connect the Wazuh Indexer (Settings → Integrations) to get CVE counts per host.")
             for agent in agents:
                 agent_id = agent.get("id")
-                # Vulnerability detector needs the Wazuh indexer; tolerate its
-                # absence so the host still shows with its compliance state.
-                try:
-                    vuln_data = client.get(f"/vulnerability/{agent_id}", params={"limit": 1, "offset": 0})
-                    total_vulns = vuln_data.get("data", {}).get("total_affected_items", 0)
-                except Exception:
-                    total_vulns = 0
+                total_vulns = vcounts.get(str(agent_id).zfill(3), {}).get("total", 0)
                 PatchStatus.objects.update_or_create(
                     tenant=tenant,
                     agent_id=agent_id,
@@ -1754,12 +1887,29 @@ def vuln_management_view(request):
         ip = request.META.get("REMOTE_ADDR")
         if action == "sync":
             permissions.require(request, m, "run_scans")
+            w = vuln_mgmt.sync_wazuh_vulnerabilities(tenant, force=True)
+            if w["error"] and w["error"] != "not_configured":
+                messages.error(request, f"Couldn't read endpoint vulnerabilities from Wazuh: {w['error']}")
+            elif w["agents"]:
+                messages.success(request, f"Endpoints ({w['agents']} agent(s)): {w['new']} new, {w['updated']} still present, "
+                                          f"{w['reopened']} reopened, {w['fixed']} fixed.")
             r = vuln_mgmt.sync_tenant(tenant)
             AuditLog.objects.create(tenant=tenant, user=request.user, action="vuln_update",
                                     detail=f"Synced from {r['scans']} scan(s): {r['new']} new, {r['fixed']} fixed",
                                     ip_address=ip)
-            messages.success(request, f"Checked {r['scans']} scan(s): {r['new']} new, {r['updated']} seen again, "
-                                      f"{r['reopened']} reopened, {r['fixed']} fixed.")
+            info = vuln_mgmt.scan_summary(tenant)
+            if not info["done"]:
+                if not w["agents"]:
+                    messages.info(request, "No finished scans yet — run a vulnerability scan first (Run a scan →).")
+            elif not r["scans"]:
+                messages.info(request, f"Nothing to import: your {info['done']} finished scan(s) came from discovery tools "
+                                       f"({', '.join(info['other_tools'])}), which don't report vulnerabilities. "
+                                       "Run a vulnerability scanner such as Nuclei, Nikto or ZAP.")
+            else:
+                skipped = (f" Skipped {info['other']} discovery scan(s) ({', '.join(info['other_tools'])})."
+                           if info["other"] else "")
+                messages.success(request, f"Checked {r['scans']} vulnerability scan(s): {r['new']} new, "
+                                          f"{r['updated']} seen again, {r['reopened']} reopened, {r['fixed']} fixed.{skipped}")
             return redirect(back)
         if not can_edit:
             messages.error(request, "Your role can view vulnerabilities but not change them.")
@@ -1850,6 +2000,10 @@ def vuln_management_view(request):
         return redirect(back)
 
     # ── GET ────────────────────────────────────────────────────────────────
+    try:
+        vuln_mgmt.sync_wazuh_vulnerabilities(tenant)   # endpoint CVEs; throttled to every 10 min
+    except Exception:
+        logger.exception("Wazuh vulnerability sync failed")
     all_qs = Vulnerability.objects.filter(tenant=tenant)
     active = all_qs.filter(status__in=Vulnerability.ACTIVE_STATUSES)
     today = timezone.localdate()
@@ -1900,6 +2054,7 @@ def vuln_management_view(request):
 
     return render(request, "soc/vuln_management.html", {
         "membership": m, "stats": stats, "sev_max": sev_max, "page": page, "status": status,
+        "scan_info": vuln_mgmt.scan_summary(tenant) if not stats["total"] else {},
         "sort": sort, "by_target": by_target, "target_max": target_max, "team": team, "can_edit": can_edit,
         "sev_rows": [(sv, stats[sv]) for sv in ("critical", "high", "medium", "low")],
         "severities": list(_VM_SEV_RANK),
@@ -2009,35 +2164,43 @@ def api_scan_status(request):
 
 @login_required
 def opencti_view(request):
+    from django.core.cache import cache
+    from intergration.threat_intel.opencti_client import get_opencti_client, OpenCTIError
+    from soc.models import Vulnerability
+
     m = _tenant_or_403(request)
+    tenant = m.tenant
+    query = request.GET.get("q", "").strip()[:200]
+    ctx = {"membership": m, "query": query, "connected": False, "error": None, "stats": {},
+           "reports": [], "intrusion_sets": [], "results": [], "env_vulns": [], "version": "",
+           "is_platform": getattr(request.user, "is_platform_admin", False) or request.user.is_superuser}
 
-    threat_actors = []
-    recent_reports = []
-    indicators = []
-    error = None
-    query = request.GET.get("q", "").strip()
-
+    client = get_opencti_client()
+    if client is None:
+        return render(request, "soc/opencti.html", ctx)
     try:
-        from intergration.threat_intel.opencti_client import get_opencti_client
-        client = get_opencti_client()
-        if client:
-            if query:
-                indicators = client.search_indicator(query)
-            threat_actors = client.get_threat_actors()
-            recent_reports = client.recent_reports(limit=10)
-        else:
-            error = "OpenCTI is not configured. Add an OpenCTI integration credential (URL + token) in Platform Settings."
-    except Exception as e:
-        error = str(e)
-
-    return render(request, "soc/opencti.html", {
-        "membership":    m,
-        "threat_actors": threat_actors,
-        "recent_reports": recent_reports,
-        "indicators":    indicators,
-        "query":         query,
-        "error":         error,
-    })
+        # The overview is shared intel (same for every tenant): cache it briefly.
+        overview = cache.get("opencti:overview")
+        if overview is None:
+            overview = {"version": client.ping(), "stats": client.counts(),
+                        "reports": client.recent_reports(limit=10), "intrusion_sets": client.intrusion_sets(12)}
+            cache.set("opencti:overview", overview, 120)
+        ctx.update(overview)
+        ctx["connected"] = True
+        if query:
+            ctx["results"] = client.search(query, first=30)
+        # Your open CVEs, enriched with OpenCTI's knowledge (CVSS, EPSS, KEV).
+        cves = {c.strip().upper() for row in Vulnerability.objects.filter(
+                    tenant=tenant, status__in=Vulnerability.ACTIVE_STATUSES).exclude(cve="")
+                .values_list("cve", flat=True) for c in row.split(",") if c.strip()}
+        if cves:
+            known = {v["name"].upper(): v for v in client.vulnerabilities_by_cve(cves)}
+            ctx["env_vulns"] = sorted(known.values(), key=lambda v: (not v.get("x_opencti_cisa_kev"),
+                                                                    -(v.get("x_opencti_cvss_base_score") or 0)))
+            ctx["env_cves"] = len(cves)
+    except OpenCTIError as exc:
+        ctx["error"] = str(exc)
+    return render(request, "soc/opencti.html", ctx)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2085,6 +2248,7 @@ def users_management_view(request):
 INTEGRATION_META = {
     # ── SIEM / Core (top tools) ──────────────────────────────────────────
     "wazuh":        {"label": "Wazuh SIEM",       "icon": "shield",  "group": "SIEM",         "fields": ["base_url", "port", "username", "password"], "desc": "Security information & event management + XDR"},
+    "wazuh_indexer":{"label": "Wazuh Indexer (alerts)", "icon": "database", "group": "SIEM", "fields": ["base_url", "port", "username", "password"], "port": 9200, "desc": "Where Wazuh 4.x stores alerts (OpenSearch, port 9200) — needed for the Alerts page"},
     "elastic":      {"label": "Elastic Security", "icon": "database","group": "SIEM",         "fields": ["base_url", "username", "password"], "desc": "Elastic SIEM / ELK detections"},
     "splunk":       {"label": "Splunk",           "icon": "database","group": "SIEM",         "fields": ["base_url", "token"], "desc": "Enterprise SIEM & log analytics"},
     "graylog":      {"label": "Graylog",          "icon": "layers",  "group": "SIEM",         "fields": ["base_url", "token"], "desc": "Centralised log management"},
@@ -2362,6 +2526,8 @@ def settings_view(request):
                 pi.base_url = "https://example.com"
             if port_raw:
                 pi.port = _int(port_raw, pi.port)
+            elif not pi.pk and meta.get("port"):
+                pi.port = meta["port"]
             pi.save()
 
             try:
@@ -2388,6 +2554,34 @@ def settings_view(request):
                     PlatformIntegration.objects.filter(pk=pi.pk).update(
                         status="error", last_error=str(exc)[:500], updated_at=timezone.now())
                     messages.error(request, "Wazuh connection test failed. Check the integration's last error.")
+
+            if itype == "opencti" and pi.enabled:
+                from django.core.cache import cache
+                from intergration.threat_intel.opencti_client import get_opencti_client
+                cache.delete("opencti:overview")
+                try:
+                    client = get_opencti_client()
+                    version = client.ping() if client else ""
+                    if not client:
+                        raise RuntimeError("add the URL and API token")
+                    PlatformIntegration.objects.filter(pk=pi.pk).update(status="active", last_error="")
+                    messages.success(request, f"OpenCTI connection test passed (version {version}).")
+                except Exception as exc:
+                    PlatformIntegration.objects.filter(pk=pi.pk).update(status="error", last_error=str(exc)[:500])
+                    messages.error(request, f"OpenCTI connection test failed: {exc}")
+
+            if itype == "wazuh_indexer" and pi.enabled:
+                from django.utils import timezone
+                from intergration.wazuh import indexer
+                try:
+                    n = indexer.test_connection()
+                    PlatformIntegration.objects.filter(pk=pi.pk).update(
+                        status="active", last_error="", updated_at=timezone.now())
+                    messages.success(request, f"Wazuh Indexer connection test passed ({n:,} alerts stored).")
+                except Exception as exc:
+                    PlatformIntegration.objects.filter(pk=pi.pk).update(
+                        status="error", last_error=str(exc)[:500], updated_at=timezone.now())
+                    messages.error(request, f"Wazuh Indexer connection test failed: {exc}")
 
             audit(f"Integration {meta['label']} saved (enabled={pi.enabled})")
             messages.success(request, f"{meta['label']} integration saved.")

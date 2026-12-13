@@ -5,6 +5,61 @@
 <style>
 {% include "soc/css/soc_vars.css" %}
 {% include "soc/css/layout.css" %}
+.al-wrap{max-width:1400px;margin:0 auto;}
+.al-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px;}
+.al-kpi{display:block;background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:14px 16px;color:inherit;text-decoration:none;transition:border-color .15s;}
+.al-kpi:hover{border-color:var(--accent);}
+.al-kpi .k{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+.al-kpi .v{font-size:26px;font-weight:800;margin:6px 0 2px;line-height:1;}
+.al-kpi .s{font-size:11px;color:var(--muted2);}
+.al-kpi.red{border-left:3px solid var(--red);}.al-kpi.red .v{color:var(--red);}
+.al-kpi.amber{border-left:3px solid var(--amber);}
+.al-kpi.green{border-left:3px solid var(--green);}
+.al-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 18px;border-bottom:1px solid var(--border);}
+.al-filters input[type=text]{flex:1;min-width:200px;padding:7px 10px;font-size:12px;}
+.al-filters select{width:auto;padding:6px 9px;font-size:12px;max-width:200px;}
+.al-note{font-size:12px;color:var(--muted);padding:8px 18px;border-bottom:1px solid var(--border);background:rgba(34,211,238,.04);}
+.al-sev{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
+.al-sev.critical{background:rgba(239,68,68,.15);color:var(--red);}
+.al-sev.high{background:rgba(245,158,11,.15);color:var(--amber);}
+.al-sev.medium{background:rgba(59,130,246,.15);color:var(--accent);}
+.al-sev.low{background:rgba(16,185,129,.12);color:var(--green);}
+.al-sev.info{background:var(--s2);color:var(--muted);}
+table.al-tbl td{padding:10px 14px;vertical-align:top;font-size:12.5px;}
+table.al-tbl tr:hover td{background:rgba(255,255,255,.015);}
+table.al-tbl tr.acked td{opacity:.55;}
+table.al-tbl input[type=checkbox]{width:auto;}
+.al-title{color:var(--text);font-weight:500;cursor:pointer;background:none;border:none;padding:0;text-align:left;font:inherit;font-size:13px;}
+.al-title:hover{color:var(--accent);}
+.al-sub{font-size:11px;color:var(--muted);}
+.al-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;}
+.al-bulk{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:60;width:max-content;max-width:calc(100vw - 32px);display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:var(--s1);border:1px solid rgba(34,211,238,.4);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);}
+.al-bulk.on{display:flex;}
+.al-bulk .cnt{font-size:13px;font-weight:600;color:var(--accent);}
+.al-pager{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);}
+.al-pager a{color:var(--accent);text-decoration:none;margin-left:10px;}
+.al-empty{text-align:center;padding:48px 20px;color:var(--muted);font-size:13px;}
+.al-empty .big{font-size:34px;margin-bottom:8px;}
+.al-empty h3{color:var(--text);margin:0 0 6px;font-size:16px;}
+.al-rule{display:flex;justify-content:space-between;gap:10px;padding:8px 18px;border-bottom:1px solid var(--border);font-size:12px;}
+.al-rule:last-child{border-bottom:none;}
+.al-rule a{color:var(--muted2);text-decoration:none;}.al-rule a:hover{color:var(--accent);}
+.al-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start;}
+dialog.al-dlg{margin:auto;max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border2);border-radius:14px;background:var(--s1);color:var(--text);padding:0;width:min(780px,calc(100vw - 32px));box-shadow:0 24px 64px rgba(0,0,0,.55);}
+dialog.al-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
+.al-dlg header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border);}
+.al-dlg header h3{margin:0;font-size:15px;line-height:1.4;}
+.al-dlg header button{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;}
+.al-dlg .body{padding:18px 20px;}
+.al-dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--border);background:var(--s2);border-radius:0 0 14px 14px;}
+.al-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:14px;}
+.al-fact{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:9px 12px;}
+.al-fact .k{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+.al-fact .v{font-size:13px;margin-top:3px;word-break:break-word;}
+.al-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 6px;}
+.al-pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;white-space:pre-wrap;word-break:break-all;color:var(--muted2);max-height:260px;overflow:auto;}
+.hidden{display:none!important;}
+@media (max-width:1100px){.al-grid{grid-template-columns:1fr;}.al-hide-sm{display:none;}}
 </style>
 <div class="app">
 {% include "soc/partials/sidebar.html" %}
@@ -12,88 +67,202 @@
   <div class="topbar">
     <div>
       <div class="topbar-title">Alerts</div>
-      <div class="topbar-sub">Security alerts from all sources</div>
+      <div class="topbar-sub">{% if configured %}Wazuh alerts from your endpoints · {{ stats.badge }} new in the last 24 h (medium+){% else %}Wazuh alerts from your endpoints{% endif %}</div>
     </div>
     <div class="topbar-right">
-      <form method="get" style="display:flex;gap:8px;align-items:center;">
-        <select name="severity" style="width:130px;">
-          <option value="">All Severities</option>
-          <option value="critical" {% if request.GET.severity == 'critical' %}selected{% endif %}>Critical</option>
-          <option value="high" {% if request.GET.severity == 'high' %}selected{% endif %}>High</option>
-          <option value="medium" {% if request.GET.severity == 'medium' %}selected{% endif %}>Medium</option>
-          <option value="low" {% if request.GET.severity == 'low' %}selected{% endif %}>Low</option>
-        </select>
-        <select name="status" style="width:120px;">
-          <option value="">All Status</option>
-          <option value="open" {% if request.GET.status == 'open' %}selected{% endif %}>Open</option>
-          <option value="investigating" {% if request.GET.status == 'investigating' %}selected{% endif %}>Investigating</option>
-          <option value="resolved" {% if request.GET.status == 'resolved' %}selected{% endif %}>Resolved</option>
-        </select>
-        <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+      {% if configured %}
+      <form method="post" action="{% url 'alerts' %}">{% csrf_token %}
+        <input type="hidden" name="action" value="sync"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-outline btn-sm">↻ Refresh</button>
       </form>
+      {% endif %}
+      <a class="btn btn-outline btn-sm" href="{% url 'wazuh-agents' %}">Endpoint agents →</a>
     </div>
   </div>
 
-  <div class="page">
+  <div class="page"><div class="al-wrap">
     {% if messages %}{% for msg in messages %}
     <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
     {% endfor %}{% endif %}
 
-    <div class="stat-grid">
-      <div class="stat-card red"><div class="stat-label">Critical</div><div class="stat-num">{{ critical_count|default:"0" }}</div><div class="stat-sub">Needs immediate attention</div></div>
-      <div class="stat-card amber"><div class="stat-label">High</div><div class="stat-num">{{ high_count|default:"0" }}</div><div class="stat-sub">Requires review</div></div>
-      <div class="stat-card"><div class="stat-label">Open</div><div class="stat-num">{{ open_count|default:"0" }}</div><div class="stat-sub">Unresolved alerts</div></div>
-      <div class="stat-card green"><div class="stat-label">Resolved (24h)</div><div class="stat-num">{{ resolved_today|default:"0" }}</div><div class="stat-sub">Closed today</div></div>
+    {% if not configured %}
+    <div class="panel"><div class="al-empty">
+      <div class="big">🔌</div>
+      <h3>Alerts aren't connected yet</h3>
+      <p style="max-width:640px;margin:0 auto;">Wazuh 4.x stores alerts in the <b>Wazuh Indexer</b>, not in the manager API, so the platform needs the indexer's address and login to show them.</p>
+      {% if is_platform %}
+      <p style="margin-top:14px;"><a class="btn btn-primary" href="{% url 'settings' %}?tab=integrations">Connect the Wazuh Indexer</a></p>
+      <p class="al-sub">Settings → Integrations → "Wazuh Indexer (alerts)": URL <code>https://127.0.0.1</code>, port <code>9200</code>, and the indexer's admin user.</p>
+      {% else %}
+      <p class="al-sub" style="margin-top:12px;">Ask your platform administrator to connect it.</p>
+      {% endif %}
+    </div></div>
+    {% else %}
+
+    {% if sync_error %}<div class="alert-msg error">Couldn't fetch new alerts from Wazuh: {{ sync_error }}</div>{% endif %}
+
+    <div class="al-kpis">
+      <a class="al-kpi {% if stats.badge %}red{% else %}green{% endif %}" href="{% url 'alerts' %}">
+        <div class="k">New (24 h, medium+)</div><div class="v">{{ stats.badge }}</div><div class="s">the number on the sidebar badge</div></a>
+      <a class="al-kpi {% if stats.crit_high %}red{% endif %}" href="?status=all&min_sev=high&range=24h">
+        <div class="k">Critical / high (24 h)</div><div class="v">{{ stats.crit_high }}</div><div class="s">acknowledged or not</div></a>
+      <a class="al-kpi" href="?status=all&min_sev=info&range=24h">
+        <div class="k">All alerts (24 h)</div><div class="v">{{ stats.day_total }}</div><div class="s">from {{ stats.agents }} agent{{ stats.agents|pluralize }}</div></a>
+      <a class="al-kpi {% if stats.unacked %}amber{% endif %}" href="?status=new&min_sev=info&range=all">
+        <div class="k">Unacknowledged</div><div class="v">{{ stats.unacked }}</div><div class="s">all time, any severity</div></a>
+    </div>
+
+    <div class="al-grid">
+    <div class="panel">
+      <form method="get" class="al-filters" id="alFilters">
+        <input type="text" name="q" value="{{ g.q }}" placeholder="Search rule, log, agent, rule id or IP…">
+        <select name="status">
+          <option value="new" {% if f.status == 'new' %}selected{% endif %}>New</option>
+          <option value="acknowledged" {% if f.status == 'acknowledged' %}selected{% endif %}>Acknowledged</option>
+          <option value="all" {% if f.status == 'all' %}selected{% endif %}>All statuses</option>
+        </select>
+        <select name="min_sev">
+          {% for s in severities %}<option value="{{ s }}" {% if f.min_sev == s %}selected{% endif %}>{{ s|capfirst }}{% if s != 'critical' %} and above{% endif %}</option>{% endfor %}
+        </select>
+        <select name="range">
+          {% for r in ranges %}<option value="{{ r }}" {% if f.range == r %}selected{% endif %}>{% if r == 'all' %}Any time{% else %}Last {{ r }}{% endif %}</option>{% endfor %}
+        </select>
+        <select name="agent">
+          <option value="">All agents</option>
+          {% for a in agents %}<option value="{{ a }}" {% if g.agent == a %}selected{% endif %}>{{ a }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-outline btn-sm">Apply</button>
+        {% if not f.defaults %}<a class="al-sub" href="{% url 'alerts' %}">Reset</a>{% endif %}
+      </form>
+      {% if f.defaults %}<div class="al-note">Showing <b>new</b> alerts from the <b>last 24 hours</b>, <b>medium severity and above</b> — the same alerts the sidebar badge counts. Change the filters to see more.</div>{% endif %}
+
+      {% if page.object_list %}
+      <form method="post" action="{% url 'alerts' %}" id="alBulkForm">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="tbl-wrap"><table class="al-tbl">
+          <thead><tr>
+            {% if can_edit %}<th style="width:28px;"><input type="checkbox" id="alAll"></th>{% endif %}
+            <th>Severity</th><th>Alert</th><th class="al-hide-sm">Agent</th><th class="al-hide-sm">Source IP</th><th>When</th>
+          </tr></thead>
+          <tbody>
+          {% for a in page.object_list %}
+          <tr class="{% if a.acknowledged %}acked{% endif %}">
+            {% if can_edit %}<td><input type="checkbox" name="ids" value="{{ a.pk }}" class="al-cb"></td>{% endif %}
+            <td><span class="al-sev {{ a.severity }}">{{ a.severity }}</span><div class="al-sub" style="margin-top:4px;">level {{ a.level }}</div></td>
+            <td style="max-width:520px;">
+              <button type="button" class="al-title" data-open="{{ a.pk }}">{{ a.rule_desc|default:"(no description)" }}</button>
+              {% if a.acknowledged %} <span class="badge badge-muted">acknowledged</span>{% endif %}
+              <div class="al-sub">Rule {{ a.rule_id }}{% if a.data.rule.groups %} · {{ a.data.rule.groups|join:", " }}{% endif %}</div>
+            </td>
+            <td class="al-hide-sm">{{ a.agent_name|default:"—" }}<div class="al-sub">{{ a.agent_id }}</div></td>
+            <td class="al-hide-sm al-mono">{{ a.source_ip|default:"—" }}</td>
+            <td><div>{{ a.timestamp|timesince }} ago</div><div class="al-sub">{{ a.timestamp|date:"d M H:i:s" }}</div></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+        {% if can_edit %}
+        <div class="al-bulk" id="alBulk">
+          <span class="cnt"><span id="alCnt">0</span> selected</span>
+          <button class="btn btn-primary btn-sm" name="action" value="acknowledge">✓ Acknowledge</button>
+          <button class="btn btn-outline btn-sm" name="action" value="reopen">Reopen</button>
+          <button class="btn btn-outline btn-sm" name="action" value="create_incident">Create incident</button>
+          <button type="button" class="btn btn-outline btn-sm" id="alClear">Cancel</button>
+        </div>
+        {% endif %}
+      </form>
+      <div class="al-pager">
+        <span>{{ page.paginator.count }} alert{{ page.paginator.count|pluralize }}{% if page.paginator.num_pages > 1 %} · page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</span>
+        <span>{% if page.has_previous %}<a href="?{{ qs }}&page={{ page.previous_page_number }}">← Previous</a>{% endif %}
+          {% if page.has_next %}<a href="?{{ qs }}&page={{ page.next_page_number }}">Next →</a>{% endif %}</span>
+      </div>
+      {% else %}
+      <div class="al-empty"><div class="big">✅</div>
+        {% if stats.total %}No alerts match these filters.{% if f.defaults %} Nothing new at medium severity or above in the last 24 hours.{% endif %}
+        {% else %}No alerts yet from your agents. They'll appear here within a minute of Wazuh raising them.{% endif %}
+      </div>
+      {% endif %}
     </div>
 
     <div class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Alert Queue</span>
-        <span style="font-size:12px;color:var(--muted);">{{ alerts|length }} alert{{ alerts|length|pluralize }}</span>
-      </div>
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>ID</th><th>Title</th><th>Source</th><th>Severity</th><th>Status</th><th>Time</th><th>Actions</th></tr></thead>
-          <tbody>
-            {% for alert in alerts %}
-            <tr>
-              <td style="color:var(--muted);font-size:11px;">#{{ alert.id }}</td>
-              <td>
-                <div style="font-weight:500;">{{ alert.title|truncatechars:60 }}</div>
-                {% if alert.source_ip %}<div style="font-size:11px;color:var(--muted);">{{ alert.source_ip }}</div>{% endif %}
-              </td>
-              <td><span style="font-size:12px;color:var(--muted2);">{{ alert.source|default:"—" }}</span></td>
-              <td>
-                {% if alert.severity == 'critical' %}<span class="badge badge-red">Critical</span>
-                {% elif alert.severity == 'high' %}<span class="badge badge-red" style="opacity:.8">High</span>
-                {% elif alert.severity == 'medium' %}<span class="badge badge-amber">Medium</span>
-                {% else %}<span class="badge badge-muted">Low</span>{% endif %}
-              </td>
-              <td>
-                {% if alert.status == 'open' %}<span class="badge badge-red">Open</span>
-                {% elif alert.status == 'investigating' %}<span class="badge badge-amber">Investigating</span>
-                {% elif alert.status == 'resolved' %}<span class="badge badge-green">Resolved</span>
-                {% else %}<span class="badge badge-muted">{{ alert.status|title }}</span>{% endif %}
-              </td>
-              <td style="font-size:12px;color:var(--muted);">{{ alert.created_at|timesince }} ago</td>
-              <td>
-                <form method="post" style="display:inline;">{% csrf_token %}
-                  <input type="hidden" name="alert_id" value="{{ alert.id }}">
-                  {% if alert.status == 'open' %}<button name="action" value="investigate" class="btn btn-outline btn-sm">Investigate</button>
-                  {% elif alert.status == 'investigating' %}<button name="action" value="resolve" class="btn btn-outline btn-sm" style="color:var(--green)">Resolve</button>{% endif %}
-                </form>
-              </td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="7"><div class="empty">No alerts match your filters.</div></td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+      <div class="panel-head"><span class="panel-title">Top rules (24 h)</span></div>
+      {% for r in top_rules %}
+      <div class="al-rule"><a href="?status=all&min_sev=info&range=24h&q={{ r.rule_id|urlencode }}">{{ r.rule_desc|truncatechars:60 }}</a><b>{{ r.n }}</b></div>
+      {% empty %}<div class="al-rule al-sub">No alerts in the last 24 hours.</div>{% endfor %}
     </div>
+    </div>
+    {% endif %}
+  </div></div>
+</div>
+</div>
+
+<dialog class="al-dlg" id="alDlg">
+  <form method="post" action="{% url 'alerts' %}">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <input type="hidden" name="ids" id="alDlgId">
+    <header><h3 id="alDlgTitle"></h3><button type="button" data-close aria-label="Close">×</button></header>
+    <div class="body" id="alDlgBody"></div>
+    <footer>
+      <button type="button" class="btn btn-outline btn-sm" data-close>Close</button>
+      {% if can_edit %}
+      <button class="btn btn-outline btn-sm" name="action" value="create_incident">Create incident</button>
+      <button class="btn btn-outline btn-sm hidden" name="action" value="reopen" id="alDlgReopen">Reopen</button>
+      <button class="btn btn-primary btn-sm" name="action" value="acknowledge" id="alDlgAck">✓ Acknowledge</button>
+      {% endif %}
+    </footer>
+  </form>
+</dialog>
+
+{% for a in page.object_list %}
+<template id="ad-{{ a.pk }}" data-title="{{ a.rule_desc }}" data-acked="{{ a.acknowledged|yesno:'1,' }}">
+  <div class="al-facts">
+    <div class="al-fact"><div class="k">Severity</div><div class="v"><span class="al-sev {{ a.severity }}">{{ a.severity }}</span> · level {{ a.level }}</div></div>
+    <div class="al-fact"><div class="k">When</div><div class="v">{{ a.timestamp|date:"d M Y H:i:s" }}</div></div>
+    <div class="al-fact"><div class="k">Agent</div><div class="v">{% if a.agent_id %}<a href="{% url 'wazuh-agent-detail' a.agent_id %}" style="color:var(--accent);">{{ a.agent_name }}</a> ({{ a.agent_id }}){% else %}—{% endif %}</div></div>
+    <div class="al-fact"><div class="k">Rule</div><div class="v">{{ a.rule_id }}</div></div>
+    {% if a.source_ip %}<div class="al-fact"><div class="k">Source IP</div><div class="v"><a href="{% url 'threat_intel' %}?q={{ a.source_ip }}" style="color:var(--accent);">{{ a.source_ip }}</a> · check in Threat Intel</div></div>{% endif %}
+    {% if a.data.location %}<div class="al-fact"><div class="k">Log source</div><div class="v">{{ a.data.location }}</div></div>{% endif %}
   </div>
-</div>
-</div>
+  {% if a.data.rule.mitre %}<div class="al-label">MITRE ATT&amp;CK</div><div class="al-sub">{{ a.data.rule.mitre.technique|join:", " }}{% if a.data.rule.mitre.tactic %} · {{ a.data.rule.mitre.tactic|join:", " }}{% endif %}</div>{% endif %}
+  {% if a.full_log %}<div class="al-label">Log</div><div class="al-pre">{{ a.full_log }}</div>{% endif %}
+  {% if a.data.data %}<div class="al-label">Event data</div><div class="al-pre">{% for k, v in a.data.data.items %}{{ k }}: {{ v }}
+{% endfor %}</div>{% endif %}
+</template>
+{% endfor %}
+
+<script>
+(function () {
+  const all = document.getElementById("alAll"), bulk = document.getElementById("alBulk");
+  const boxes = () => Array.from(document.querySelectorAll(".al-cb"));
+  function refresh() {
+    const n = boxes().filter(b => b.checked).length;
+    if (bulk) { bulk.classList.toggle("on", n > 0); document.getElementById("alCnt").textContent = n; }
+    if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
+  }
+  if (all) all.addEventListener("change", () => { boxes().forEach(b => b.checked = all.checked); refresh(); });
+  boxes().forEach(b => b.addEventListener("change", refresh));
+  const clr = document.getElementById("alClear");
+  if (clr) clr.addEventListener("click", () => { boxes().forEach(b => b.checked = false); refresh(); });
+  const fl = document.getElementById("alFilters");
+  if (fl) fl.querySelectorAll("select").forEach(el => el.addEventListener("change", () => fl.submit()));
+
+  const dlg = document.getElementById("alDlg");
+  function open(id) {
+    const t = document.getElementById("ad-" + id);
+    if (!t) return;
+    document.getElementById("alDlgTitle").textContent = t.dataset.title || "Alert";
+    const body = document.getElementById("alDlgBody");
+    body.innerHTML = ""; body.appendChild(t.content.cloneNode(true));
+    document.getElementById("alDlgId").value = id;
+    const ack = document.getElementById("alDlgAck"), re = document.getElementById("alDlgReopen");
+    if (ack) { ack.classList.toggle("hidden", !!t.dataset.acked); re.classList.toggle("hidden", !t.dataset.acked); }
+    dlg.showModal();
+  }
+  document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => open(b.dataset.open)));
+  dlg.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+})();
+</script>
 {% if play_sound %}
 <script>
 // Settings → Preferences → Sound on critical alerts

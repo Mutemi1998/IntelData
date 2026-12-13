@@ -41,6 +41,13 @@ def platform_context(request):
             except Exception:
                 pass
             try:
+                from soc.models import SIEMAlert
+                from intergration.wazuh import indexer
+                indexer.sync_in_background(membership.tenant)
+                ctx["open_alerts_count"] = SIEMAlert.badge_queryset(membership.tenant).count()
+            except Exception:
+                pass
+            try:
                 from subscriptions.utils import get_subscription_state
                 ctx["subscription_state"] = get_subscription_state(membership.tenant)
             except Exception:

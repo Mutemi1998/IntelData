@@ -73,7 +73,8 @@ LEGEND
   │   ├── pending/                    Awaiting-approval page
   │   └── platform/                   Accounts & Approvals (super admin) [NAV]
   │
-  ├── /alerts/                        Alert queue                        [NAV]
+  ├── /alerts/                        Alerts (Wazuh Indexer) — filter, acknowledge,
+  │                                   create incident; badge = new medium+ in 24 h [NAV]
   ├── /incidents/                     Incident register                  [NAV]
   │   ├── new/                        Create incident                    [SUB]
   │   └── <id>/                       Incident detail / workflow         [SUB]
@@ -85,7 +86,8 @@ LEGEND
   │   │                               URLs, hashes                       [DL]
   │   └── watchlist.csv               IOC watchlist export               [DL]
   │
-  ├── /opencti/                       OpenCTI Hub                        [NAV]
+  ├── /opencti/                       OpenCTI Hub (self-hosted OpenCTI 7) [NAV]
+  │   └── ?q=                         Search the OpenCTI knowledge base
   ├── /vuln-scan/                     Vulnerability Scanner              [NAV]
   ├── /vuln-management/               Vulnerability Management           [NAV]
   │   ├── ?status=&severity=&target=&tool=&assignee=&overdue=&kev=&q=&sort=
@@ -94,7 +96,8 @@ LEGEND
   │
   ├── /intergration/
   │   ├── agents/                     Endpoint Agents (Wazuh)            [NAV]
-  │   ├── agents/<agent_id>/          Agent detail                       [SUB]
+  │   ├── agents/<agent_id>/          Agent detail: vulnerabilities, SCA, inventory &
+  │   │                               network (IPs), rootcheck, FIM, alerts, details [SUB]
   │   ├── agents/<agent_id>/remove/   Remove agent (action)
   │   ├── agents/assign/              Assign agent to tenant (action)
   │   ├── enroll/                     Enroll an agent                    [SUB]

@@ -111,6 +111,8 @@ def register_agent(token, hostname, source_ip):
 
         row.agent_id, row.agent_name = agent_id, name
         row.save(update_fields=["agent_id", "agent_name"])
+        from .agents import invalidate_agents_cache
+        invalidate_agents_cache(row.tenant)
         return agent_id, key
 
 

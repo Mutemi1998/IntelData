@@ -5,6 +5,25 @@
 <style>
 {% include "soc/css/soc_vars.css" %}
 {% include "soc/css/layout.css" %}
+.oc-wrap{max-width:1400px;margin:0 auto;}
+.oc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px;}
+.oc-kpi{background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:14px 16px;}
+.oc-kpi .k{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+.oc-kpi .v{font-size:24px;font-weight:800;margin-top:6px;line-height:1;}
+.oc-search{display:flex;gap:8px;margin-bottom:16px;}
+.oc-search input{flex:1;height:42px;padding:0 14px;font-size:14px;border-radius:8px;}
+.oc-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px;}
+.oc-row{padding:11px 18px;border-bottom:1px solid var(--border);font-size:12.5px;}
+.oc-row:last-child{border-bottom:none;}
+.oc-row .t{color:var(--text);font-weight:500;font-size:13px;}
+.oc-sub{font-size:11px;color:var(--muted);}
+.oc-type{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;background:var(--s2);color:var(--muted2);text-transform:uppercase;letter-spacing:.3px;}
+.oc-lbl{display:inline-block;font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--border2);color:var(--muted2);margin:2px 3px 0 0;}
+.oc-kev{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--red);color:#fff;}
+.oc-empty{text-align:center;padding:48px 20px;color:var(--muted);font-size:13px;}
+.oc-empty h3{color:var(--text);margin:0 0 6px;font-size:16px;}
+table.oc-tbl td{padding:9px 14px;font-size:12.5px;vertical-align:top;}
+@media (max-width:1000px){.oc-grid{grid-template-columns:1fr;}}
 </style>
 <div class="app">
 {% include "soc/partials/sidebar.html" %}
@@ -12,93 +31,104 @@
   <div class="topbar">
     <div>
       <div class="topbar-title">OpenCTI Hub</div>
-      <div class="topbar-sub">Cyber threat intelligence from OpenCTI</div>
+      <div class="topbar-sub">Threat intelligence knowledge base{% if version %} · OpenCTI {{ version }}{% endif %}</div>
     </div>
     <div class="topbar-right">
-      {% if connected %}
-      <span class="dot dot-green"></span>
-      <span style="font-size:12px;color:var(--green);">Connected</span>
-      {% else %}
-      <span class="dot dot-red"></span>
-      <span style="font-size:12px;color:var(--red);">Not connected</span>
-      <a href="{% url 'settings' %}" class="btn btn-outline btn-sm">Configure</a>
-      {% endif %}
+      {% if connected %}<span class="dot dot-green"></span><span style="font-size:12px;color:var(--green);">Connected</span>
+      {% else %}<span class="dot dot-red"></span><span style="font-size:12px;color:var(--red);">Not connected</span>{% endif %}
+      {% if is_platform %}<a href="{% url 'settings' %}?tab=integrations" class="btn btn-outline btn-sm">Configure</a>{% endif %}
     </div>
   </div>
 
-  <div class="page">
+  <div class="page"><div class="oc-wrap">
     {% if messages %}{% for msg in messages %}
     <div class="alert-msg {% if msg.tags == 'error' %}error{% elif msg.tags == 'success' %}success{% else %}info{% endif %}">{{ msg }}</div>
     {% endfor %}{% endif %}
+    {% if error %}<div class="alert-msg error">{{ error }}</div>{% endif %}
 
     {% if not connected %}
-    <div class="panel">
-      <div class="panel-body" style="text-align:center;padding:48px 24px;">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.5" style="margin-bottom:14px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;">OpenCTI not configured</div>
-        <div style="color:var(--muted);font-size:13px;margin-bottom:18px;">Add your OpenCTI API token and base URL in Settings to enable threat intelligence.</div>
-        <a href="{% url 'settings' %}" class="btn btn-primary">Go to Settings</a>
-      </div>
-    </div>
+    {% if not error %}
+    <div class="panel"><div class="oc-empty">
+      <h3>OpenCTI isn't connected</h3>
+      <p>{% if is_platform %}Add OpenCTI's URL and an API token in Settings → Integrations → OpenCTI.{% else %}Ask your platform administrator to connect OpenCTI.{% endif %}</p>
+      {% if is_platform %}<a href="{% url 'settings' %}?tab=integrations" class="btn btn-primary">Go to Settings</a>{% endif %}
+    </div></div>
+    {% endif %}
     {% else %}
 
-    <div class="stat-grid">
-      <div class="stat-card"><div class="stat-label">Reports</div><div class="stat-num">{{ stats.reports|default:"—" }}</div></div>
-      <div class="stat-card"><div class="stat-label">Indicators</div><div class="stat-num">{{ stats.indicators|default:"—" }}</div></div>
-      <div class="stat-card"><div class="stat-label">Threat Actors</div><div class="stat-num">{{ stats.threat_actors|default:"—" }}</div></div>
-      <div class="stat-card"><div class="stat-label">Malware</div><div class="stat-num">{{ stats.malware|default:"—" }}</div></div>
+    <div class="oc-kpis">
+      <div class="oc-kpi"><div class="k">Reports</div><div class="v">{{ stats.reports|default:0 }}</div></div>
+      <div class="oc-kpi"><div class="k">Indicators</div><div class="v">{{ stats.indicators|default:0 }}</div></div>
+      <div class="oc-kpi"><div class="k">Intrusion sets</div><div class="v">{{ stats.intrusionSets|default:0 }}</div></div>
+      <div class="oc-kpi"><div class="k">Threat actors</div><div class="v">{{ stats.threatActors|default:0 }}</div></div>
+      <div class="oc-kpi"><div class="k">Malware</div><div class="v">{{ stats.malwares|default:0 }}</div></div>
+      <div class="oc-kpi"><div class="k">Vulnerabilities</div><div class="v">{{ stats.vulnerabilities|default:0 }}</div></div>
+      <div class="oc-kpi"><div class="k">ATT&amp;CK techniques</div><div class="v">{{ stats.attackPatterns|default:0 }}</div></div>
     </div>
 
-    <div class="grid-2" style="align-items:start;">
-      <div class="panel">
-        <div class="panel-head"><span class="panel-title">Recent Reports</span></div>
-        <div class="tbl-wrap">
-          <table>
-            <thead><tr><th>Name</th><th>TLP</th><th>Published</th></tr></thead>
-            <tbody>
-              {% for r in reports %}
-              <tr>
-                <td>
-                  <div style="font-weight:500;font-size:13px;">{{ r.name|truncatechars:50 }}</div>
-                  {% if r.description %}<div style="font-size:11px;color:var(--muted);">{{ r.description|truncatechars:60 }}</div>{% endif %}
-                </td>
-                <td>{% if r.tlp %}<span class="badge badge-muted">{{ r.tlp }}</span>{% endif %}</td>
-                <td style="font-size:12px;color:var(--muted);">{{ r.published|date:"d M Y" }}</td>
-              </tr>
-              {% empty %}
-              <tr><td colspan="3"><div class="empty">No reports found.</div></td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
+    <form method="get" class="oc-search">
+      <input type="text" name="q" value="{{ query }}" placeholder="Search OpenCTI: threat group, malware, CVE, technique (T1059), IP, domain…" autofocus>
+      <button class="btn btn-primary">Search</button>
+      {% if query %}<a class="btn btn-outline" href="{% url 'opencti' %}">Clear</a>{% endif %}
+    </form>
 
+    {% if query %}
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="panel-head"><span class="panel-title">Results for “{{ query }}”</span><span class="oc-sub">{{ results|length }} found</span></div>
+      {% for o in results %}
+      <div class="oc-row">
+        <span class="oc-type">{{ o.entity_type }}</span>
+        <span class="t" style="margin-left:6px;">{{ o.representative.main|default:o.id }}</span>
+        {% if o.x_opencti_score is not None %}<span class="oc-sub"> · score {{ o.x_opencti_score }}</span>{% endif %}
+        {% if o.representative.secondary %}<div class="oc-sub" style="margin-top:3px;">{{ o.representative.secondary|truncatechars:240 }}</div>{% endif %}
+        {% for l in o.objectLabel %}<span class="oc-lbl">{{ l.value }}</span>{% endfor %}
+      </div>
+      {% empty %}<div class="oc-empty">Nothing in OpenCTI matches “{{ query }}”.</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    {% if env_cves %}
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="panel-head"><span class="panel-title">Your open CVEs in OpenCTI</span>
+        <span class="oc-sub">{{ env_vulns|length }} of {{ env_cves }} known · from <a href="{% url 'vuln_management' %}">Vuln Management</a></span></div>
+      {% if env_vulns %}
+      <div class="tbl-wrap"><table class="oc-tbl">
+        <thead><tr><th>CVE</th><th>CVSS</th><th>EPSS</th><th>Description</th></tr></thead>
+        <tbody>{% for v in env_vulns %}
+          <tr><td style="white-space:nowrap;"><a href="{% url 'vuln_management' %}?status=active&q={{ v.name|urlencode }}" style="color:var(--accent);">{{ v.name }}</a>{% if v.x_opencti_cisa_kev %} <span class="oc-kev">KEV</span>{% endif %}</td>
+            <td>{{ v.x_opencti_cvss_base_score|default:"—" }}{% if v.x_opencti_cvss_base_severity %}<div class="oc-sub">{{ v.x_opencti_cvss_base_severity|lower }}</div>{% endif %}</td>
+            <td>{% if v.x_opencti_epss_score is not None %}{% widthratio v.x_opencti_epss_score 1 100 %}%{% else %}—{% endif %}</td>
+            <td class="oc-sub">{{ v.description|truncatechars:200 }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="oc-empty">None of your CVEs are in OpenCTI yet — the CISA KEV connector adds exploited ones as it syncs.</div>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="oc-grid">
       <div class="panel">
-        <div class="panel-head"><span class="panel-title">Recent Indicators</span></div>
-        <div class="tbl-wrap">
-          <table>
-            <thead><tr><th>Indicator</th><th>Pattern</th><th>Score</th></tr></thead>
-            <tbody>
-              {% for ind in indicators %}
-              <tr>
-                <td style="font-family:monospace;font-size:12px;">{{ ind.name|truncatechars:40 }}</td>
-                <td><span class="badge badge-blue">{{ ind.pattern_type|default:"stix" }}</span></td>
-                <td>
-                  {% if ind.score >= 75 %}<span class="badge badge-red">{{ ind.score }}</span>
-                  {% elif ind.score >= 50 %}<span class="badge badge-amber">{{ ind.score }}</span>
-                  {% else %}<span class="badge badge-muted">{{ ind.score }}</span>{% endif %}
-                </td>
-              </tr>
-              {% empty %}
-              <tr><td colspan="3"><div class="empty">No indicators found.</div></td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
+        <div class="panel-head"><span class="panel-title">Recent reports</span></div>
+        {% for r in reports %}
+        <div class="oc-row">
+          <div class="t">{{ r.name|truncatechars:90 }}</div>
+          <div class="oc-sub">{{ r.published|slice:":10" }}{% if r.createdBy %} · {{ r.createdBy.name }}{% endif %}{% for mk in r.objectMarking %} · {{ mk.definition }}{% endfor %}</div>
+          {% if r.description %}<div class="oc-sub" style="margin-top:3px;">{{ r.description|truncatechars:180 }}</div>{% endif %}
         </div>
+        {% empty %}<div class="oc-empty">No reports yet. Add feed connectors (e.g. AlienVault OTX) to bring reports in.</div>{% endfor %}
+      </div>
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Threat groups (intrusion sets)</span></div>
+        {% for i in intrusion_sets %}
+        <div class="oc-row">
+          <a class="t" href="?q={{ i.name|urlencode }}" style="text-decoration:none;">{{ i.name }}</a>
+          {% if i.aliases %}<span class="oc-sub"> · {{ i.aliases|slice:":4"|join:", " }}</span>{% endif %}
+          {% if i.description %}<div class="oc-sub" style="margin-top:3px;">{{ i.description|truncatechars:160 }}</div>{% endif %}
+        </div>
+        {% empty %}<div class="oc-empty">No threat groups yet — the MITRE ATT&amp;CK connector loads them on first sync (takes a few minutes).</div>{% endfor %}
       </div>
     </div>
     {% endif %}
-  </div>
+  </div></div>
 </div>
 </div>
 {% endblock %}

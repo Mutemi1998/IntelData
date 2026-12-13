@@ -443,6 +443,7 @@ class AuditLog(models.Model):
         ("report_schedule", "Report Scheduled"),
         ("threat_dismiss",  "Threat Dismissed / Restored"),
         ("vuln_update",     "Vulnerability Updated"),
+        ("alert_update",    "Alert Acknowledged / Reopened"),
     ]
 
     tenant      = models.ForeignKey("customers.Tenant", null=True, blank=True, on_delete=models.SET_NULL)
@@ -565,10 +566,25 @@ class SIEMAlert(models.Model):
         indexes = [
             models.Index(fields=["tenant", "severity"]),
             models.Index(fields=["tenant", "acknowledged"]),
+            models.Index(fields=["tenant", "-timestamp"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "source", "external_id"],
+                                    condition=~models.Q(external_id=""), name="uniq_siem_alert_external_id"),
         ]
 
     def __str__(self):
         return f"[{self.severity}] {self.rule_desc[:60]}"
+
+    # The sidebar badge and the Alerts page's default view use the same filter.
+    BADGE_SEVERITIES = ("critical", "high", "medium")
+    BADGE_HOURS = 24
+
+    @classmethod
+    def badge_queryset(cls, tenant):
+        from datetime import timedelta
+        return cls.objects.filter(tenant=tenant, acknowledged=False, severity__in=cls.BADGE_SEVERITIES,
+                                  timestamp__gte=timezone.now() - timedelta(hours=cls.BADGE_HOURS))
 
     @staticmethod
     def level_to_severity(level):

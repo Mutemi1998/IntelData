@@ -9,7 +9,7 @@ class PlatformIntegration(models.Model):
 
     TYPE_CHOICES = [
         # SIEM
-        ("wazuh", "Wazuh SIEM"), ("elastic", "Elastic Security"), ("splunk", "Splunk"),
+        ("wazuh", "Wazuh SIEM"), ("wazuh_indexer", "Wazuh Indexer (alerts)"), ("elastic", "Elastic Security"), ("splunk", "Splunk"),
         ("graylog", "Graylog"), ("securityonion", "Security Onion"), ("suricata", "Suricata IDS"),
         ("zeek", "Zeek"), ("sigma", "Sigma Rules"), ("chronicle", "Google SecOps"),
         ("sentinel", "Microsoft Sentinel"),

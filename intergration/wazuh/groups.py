@@ -17,6 +17,9 @@ def tenant_group_name(tenant):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", tenant.schema_name)[:100]
 
 
+_GROUP_OK = {}  # group name -> monotonic time it was last confirmed in Wazuh
+
+
 def get_or_create_tenant_group(tenant):
     """
     Return this tenant's Wazuh group name.
@@ -35,8 +38,12 @@ def get_or_create_tenant_group(tenant):
         defaults={"group_name": tenant_group_name(tenant)},
     )
 
+    import time
+    if time.monotonic() - _GROUP_OK.get(obj.group_name, -1e9) < 600:
+        return obj.group_name   # confirmed to exist in Wazuh within the last 10 minutes
     client = get_platform_wazuh_client()
     if client is not None and ensure_wazuh_group(client, obj.group_name):
+        _GROUP_OK[obj.group_name] = time.monotonic()
         PlatformIntegration.objects.filter(
             integration_type="wazuh", enabled=True,
         ).update(status="active", last_sync=timezone.now(), last_error="")
@@ -105,4 +112,6 @@ def assign_agent_to_tenant(tenant, agent_id):
     group_name = get_or_create_tenant_group(tenant)
     client     = get_platform_wazuh_client(raise_on_error=True)
     client.put(f"/agents/{agent_id}/group/{group_name}")
+    from .agents import invalidate_agents_cache
+    invalidate_agents_cache()   # the agent may have left another tenant's list too
     return group_name

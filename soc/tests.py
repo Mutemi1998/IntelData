@@ -187,3 +187,158 @@ class ViewTests(Base):
         lines = r.content.decode().strip().splitlines()
         self.assertEqual(len(lines), 3)
         self.assertIn("critical", lines[1])
+
+
+# ── Alerts (Wazuh Indexer → SIEMAlert) ───────────────────────────────────────
+
+def _doc(_id, level, desc, agent="001", minutes_ago=5, srcip=None):
+    ts = (timezone.now() - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%S.000+0000")
+    d = {"_id": _id, "timestamp": ts, "rule": {"id": "5710", "level": level, "description": desc,
+                                               "groups": ["sshd"]},
+         "agent": {"id": agent, "name": f"host-{agent}"}, "full_log": f"log {desc}"}
+    if srcip:
+        d["data"] = {"srcip": srcip}
+    return d
+
+
+@override_settings(ALLOWED_HOSTS=["*"])
+class AlertTests(Base):
+    def setUp(self):
+        from django.core.cache import cache
+        from intergration.models import PlatformIntegration, PlatformIntegrationCredential
+        cache.clear()
+        pi = PlatformIntegration.objects.create(name="Idx", integration_type="wazuh_indexer",
+                                                base_url="https://127.0.0.1", port=9200, enabled=True)
+        PlatformIntegrationCredential.objects.create(integration=pi, username="admin", password="x")
+        self.docs = [_doc("a1", 12, "Brute force", srcip="203.0.113.9"), _doc("a2", 7, "SSH fail"),
+                     _doc("a3", 3, "Login ok"), _doc("a4", 10, "Old one", minutes_ago=60 * 48)]
+        self.p1 = mock.patch("intergration.wazuh.agents.get_agents", return_value=[{"id": "001"}])
+        self.p2 = mock.patch("intergration.wazuh.indexer.search_alerts", side_effect=lambda *a, **k: list(self.docs))
+        self.p1.start(); self.p2.start()
+        self.addCleanup(self.p1.stop); self.addCleanup(self.p2.stop)
+        self.client.force_login(self.user)
+
+    def test_sync_maps_fields_and_deduplicates(self):
+        from intergration.wazuh import indexer
+        from soc.models import SIEMAlert
+        self.assertEqual(indexer.sync_tenant_alerts(self.tenant, force=True)["new"], 4)
+        self.assertEqual(indexer.sync_tenant_alerts(self.tenant, force=True)["new"], 0)
+        a = SIEMAlert.objects.get(external_id="a1")
+        self.assertEqual((a.severity, a.agent_name, a.source_ip, a.rule_id), ("critical", "host-001", "203.0.113.9", "5710"))
+        self.assertIsNotNone(a.timestamp)
+        self.assertEqual(SIEMAlert.objects.filter(tenant=self.other).count(), 0)
+
+    def test_badge_matches_default_page_view(self):
+        r = self.client.get("/alerts/")
+        self.assertEqual(r.status_code, 200)
+        # medium+ (levels 12 and 7), unacknowledged, last 24 h → 2; the level-3 and 2-day-old ones are excluded.
+        self.assertEqual(r.context["stats"]["badge"], 2)
+        self.assertEqual(r.context["page"].paginator.count, 2)
+        r = self.client.get("/incidents/")
+        self.assertEqual(r.context["open_alerts_count"], 2)
+        r = self.client.get("/alerts/", {"status": "all", "min_sev": "info", "range": "all"})
+        self.assertEqual(r.context["page"].paginator.count, 4)
+
+    def test_acknowledge_clears_badge_and_reopen(self):
+        from soc.models import SIEMAlert
+        self.client.get("/alerts/")
+        ids = list(SIEMAlert.objects.values_list("pk", flat=True))
+        self.client.post("/alerts/", {"action": "acknowledge", "ids": ids})
+        self.assertEqual(SIEMAlert.badge_queryset(self.tenant).count(), 0)
+        self.client.post("/alerts/", {"action": "reopen", "ids": ids[:1]})
+        self.assertEqual(SIEMAlert.objects.filter(acknowledged=False).count(), 1)
+
+    def test_create_incident_from_alerts(self):
+        from soc.models import SIEMAlert
+        self.client.get("/alerts/")
+        a = SIEMAlert.objects.get(external_id="a1")
+        r = self.client.post("/alerts/", {"action": "create_incident", "ids": [a.pk]})
+        inc = Incident.objects.get(tenant=self.tenant)
+        self.assertRedirects(r, f"/incidents/{inc.pk}/", fetch_redirect_response=False)
+        self.assertEqual((inc.severity, inc.source_ip), ("critical", "203.0.113.9"))
+        a.refresh_from_db()
+        self.assertTrue(a.acknowledged)
+
+    def test_readonly_and_other_tenant_cannot_change(self):
+        from soc.models import SIEMAlert
+        self.client.get("/alerts/")
+        ids = list(SIEMAlert.objects.values_list("pk", flat=True))
+        self.client.force_login(self.reader)
+        self.client.post("/alerts/", {"action": "acknowledge", "ids": ids})
+        self.assertEqual(SIEMAlert.objects.filter(acknowledged=True).count(), 0)
+
+    def test_search_does_not_match_everything(self):
+        self.client.get("/alerts/")
+        r = self.client.get("/alerts/", {"status": "all", "min_sev": "info", "range": "all", "q": "Brute"})
+        self.assertEqual(r.context["page"].paginator.count, 1)
+        r = self.client.get("/alerts/", {"status": "all", "min_sev": "info", "range": "all", "q": "203.0.113.9"})
+        self.assertEqual(r.context["page"].paginator.count, 1)
+
+    def test_not_configured_shows_setup_and_no_badge(self):
+        from intergration.models import PlatformIntegration
+        PlatformIntegration.objects.all().delete()
+        r = self.client.get("/alerts/")
+        self.assertContains(r, "Alerts aren't connected yet")
+        self.assertFalse(r.context["open_alerts_count"])
+
+
+class VulnSyncMessageTests(Base):
+    @mock.patch("subscriptions.utils.tenant_has_service", return_value=True)
+    @override_settings(ALLOWED_HOSTS=["*"])
+    def test_discovery_only_scans_are_explained(self, _svc):
+        from soc.models import ScannerTool
+        ScannerTool.objects.get_or_create(tenant=None, key="dnsx", defaults={"name": "dnsx", "category": "recon"})
+        _scan(self.tenant, [{"name": "www [A] 1.2.3.4", "severity": "info"}], tool="dnsx")
+        self.client.force_login(self.user)
+        r = self.client.post("/vuln-management/", {"action": "sync"}, follow=True)
+        msgs = [str(m) for m in r.context["messages"]]
+        self.assertTrue(any("discovery tools" in m and "dnsx" in m for m in msgs), msgs)
+        self.assertContains(r, "aren't vulnerabilities")
+
+
+# ── Wazuh agent data ─────────────────────────────────────────────────────────
+
+class WazuhAgentDataTests(Base):
+    def test_netiface_merges_addresses_and_gateway(self):
+        from intergration.wazuh import inventory as inv
+        data = {
+            "netiface": [{"name": "wlan0", "mac": "aa", "state": "up"}, {"name": "eth0", "state": "down"}],
+            "netaddr": [{"iface": "wlan0", "proto": "ipv4", "address": "10.0.0.5", "netmask": "255.255.255.0"},
+                        {"iface": "wlan0", "proto": "ipv6", "address": "fe80::1"},
+                        {"iface": "tun0", "proto": "ipv4", "address": "100.64.0.2"}],
+            "netproto": [{"iface": "wlan0", "type": "ipv4", "gateway": "10.0.0.1", "dhcp": "enabled"}],
+        }
+        with mock.patch.object(inv, "_assert_tenant_owns_agent"), \
+             mock.patch.object(inv, "_fetch", side_effect=lambda aid, ep, p=None: data[ep]):
+            ifaces = inv.get_agent_netiface(self.tenant, "012")
+        wlan = next(i for i in ifaces if i["name"] == "wlan0")
+        self.assertEqual([a["address"] for a in wlan["ipv4"]], ["10.0.0.5"])
+        self.assertEqual((wlan["gateway"], wlan["dhcp"]), ("10.0.0.1", "enabled"))
+        self.assertTrue(any(i["name"] == "tun0" for i in ifaces))     # address-only interface kept
+        self.assertEqual(inv.primary_ips(ifaces), ["10.0.0.5", "100.64.0.2"])   # link-local dropped
+
+    def test_wazuh_vulnerabilities_tracked_fixed_and_reopened(self):
+        from django.core.cache import cache
+        from intergration.wazuh import indexer
+        cache.clear()
+        row = lambda cve, sev, pkg: {"agent_id": "012", "agent_name": "kali", "cve": cve, "severity": sev,
+                                     "score": 7.5, "package": pkg, "version": "1.0", "package_type": "deb",
+                                     "path": "", "description": "d", "reference": "https://x/y",
+                                     "published": "", "detected": "", "under_evaluation": False}
+        current = [row("CVE-2024-0001", "high", "openssl"), row("CVE-2024-0002", "low", "zlib")]
+        with mock.patch.object(indexer, "is_configured", return_value=True), \
+             mock.patch("intergration.wazuh.agents.get_agents", return_value=[{"id": "012", "name": "kali"}]), \
+             mock.patch.object(indexer, "agent_vulnerabilities", side_effect=lambda ids: list(current)):
+            s = vuln_mgmt.sync_wazuh_vulnerabilities(self.tenant, force=True)
+            self.assertEqual(s["new"], 2)
+            low = Vulnerability.objects.get(cve="CVE-2024-0002")
+            self.assertEqual((low.severity, low.target, low.tool), ("low", "kali", "wazuh"))   # minor ones kept
+            current.pop()   # zlib patched
+            s = vuln_mgmt.sync_wazuh_vulnerabilities(self.tenant, force=True)
+            self.assertEqual((s["updated"], s["fixed"]), (1, 1))
+            self.assertEqual(Vulnerability.objects.get(cve="CVE-2024-0002").status, "fixed")
+            current.append(row("CVE-2024-0002", "low", "zlib"))
+            s = vuln_mgmt.sync_wazuh_vulnerabilities(self.tenant, force=True)
+            self.assertEqual(s["reopened"], 1)
+            # Throttled without force
+            self.assertEqual(vuln_mgmt.sync_wazuh_vulnerabilities(self.tenant)["new"], 0)

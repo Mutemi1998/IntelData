@@ -62,7 +62,7 @@ table.vm-tbl tr:hover td{background:rgba(255,255,255,.015);}
 table.vm-tbl input[type=checkbox]{width:auto;}
 .vm-sort{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin-left:auto;}
 
-.vm-bulk{position:sticky;bottom:16px;z-index:20;display:none;align-items:center;gap:10px;flex-wrap:wrap;margin:12px auto 0;padding:10px 14px;background:var(--s1);border:1px solid rgba(34,211,238,.4);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);}
+.vm-bulk{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:60;width:max-content;max-width:calc(100vw - 32px);display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:var(--s1);border:1px solid rgba(34,211,238,.4);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);}
 .vm-bulk.on{display:flex;}
 .vm-bulk select,.vm-bulk input{width:auto;padding:6px 9px;font-size:12px;}
 .vm-bulk .cnt{font-size:13px;font-weight:600;color:var(--accent);}
@@ -106,7 +106,7 @@ dialog.vm-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
     </div>
     <div class="topbar-right">
       {% if can_sync %}
-      <form method="post" style="display:inline;">{% csrf_token %}
+      <form method="post" action="{% url 'vuln_management' %}" style="display:inline;">{% csrf_token %}
         <input type="hidden" name="action" value="sync">
         <button class="btn btn-outline btn-sm" title="Import findings from all finished scans">↻ Sync from scans</button>
       </form>
@@ -125,11 +125,16 @@ dialog.vm-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
     <div class="panel"><div class="vm-empty">
       <div class="big">🛡️</div>
       <h3>No vulnerabilities tracked yet</h3>
-      <p>Every finished scan from the <a href="{% url 'vuln_scan' %}">Vuln Scanner</a> (Nuclei, Nikto, ZAP, SQLMap, testssl.sh, Trivy…) lands here automatically.<br>
+      {% if scan_info.done %}
+      <p style="max-width:620px;margin:0 auto 10px;">You have <b>{{ scan_info.done }}</b> finished scan{{ scan_info.done|pluralize }}{% if scan_info.other_tools %}, but {% if scan_info.vuln_scans %}{{ scan_info.other }} of them{% else %}all of them{% endif %} came from
+        discovery tools (<b>{{ scan_info.other_tools|join:", " }}</b>). Those list hosts, DNS records and ports — they aren't vulnerabilities, so they aren't tracked here.{% endif %}
+        {% if scan_info.vuln_scans %} The vulnerability scans that ran found nothing at low severity or above.{% endif %}</p>
+      {% endif %}
+      <p>Every finished scan from a <b>vulnerability scanner</b>{% if scan_info.vuln_tools %} ({{ scan_info.vuln_tools|join:", " }}){% endif %} on the <a href="{% url 'vuln_scan' %}">Vuln Scanner</a> page lands here automatically.<br>
         Findings are de-duplicated, given a due date by severity and tracked until a rescan confirms the fix.</p>
       <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;">
         <a class="btn btn-primary" href="{% url 'vuln_scan' %}">Run your first scan</a>
-        {% if can_sync %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="sync"><button class="btn btn-outline">↻ Import past scans</button></form>{% endif %}
+        {% if can_sync %}<form method="post" action="{% url 'vuln_management' %}">{% csrf_token %}<input type="hidden" name="action" value="sync"><button class="btn btn-outline">↻ Import past scans</button></form>{% endif %}
       </div>
     </div></div>
     {% else %}
@@ -239,7 +244,7 @@ dialog.vm-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
       </form>
 
       {% if page.object_list %}
-      <form method="post" id="vmBulkForm">{% csrf_token %}
+      <form method="post" action="{% url 'vuln_management' %}" id="vmBulkForm">{% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
         <div class="tbl-wrap"><table class="vm-tbl">
           <thead><tr>
@@ -310,7 +315,7 @@ dialog.vm-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
 
 <!-- Detail dialog -->
 <dialog class="vm-dlg" id="vmDlg">
-  <form method="post">{% csrf_token %}
+  <form method="post" action="{% url 'vuln_management' %}">{% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <input type="hidden" name="ids" id="vmDlgId">
     <header><h3 id="vmDlgTitle"></h3><button type="button" data-close aria-label="Close">×</button></header>
@@ -403,7 +408,10 @@ dialog.vm-dlg::backdrop{background:rgba(3,7,12,.65);backdrop-filter:blur(2px);}
   document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => open(b.dataset.open)));
   dlg.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
-  dlg.addEventListener("close", () => history.replaceState(null, "", location.pathname + location.search));
+  const clearHash = () => history.replaceState(null, "", location.pathname + location.search);
+  dlg.addEventListener("close", clearHash);
+  // Never carry #v<id> through a save, or the dialog would pop open again afterwards.
+  document.querySelectorAll("form[method=post]").forEach(f => f.addEventListener("submit", clearHash));
   const m = location.hash.match(/^#v(\d+)$/);
   if (m) open(m[1]);
 })();

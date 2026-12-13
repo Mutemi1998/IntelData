@@ -2,7 +2,24 @@ from .client import get_platform_wazuh_client
 from .groups import get_or_create_tenant_group
 
 
+_AGENTS_CACHE = {}   # tenant pk -> (monotonic time, agents)
+_AGENTS_TTL = 10     # seconds: one page load asks for the same list many times
+
+
+def invalidate_agents_cache(tenant=None):
+    if tenant is None:
+        _AGENTS_CACHE.clear()
+    else:
+        _AGENTS_CACHE.pop(tenant.pk, None)
+
+
 def get_agents(tenant):
+    import copy
+    import time
+    hit = _AGENTS_CACHE.get(tenant.pk)
+    if hit and time.monotonic() - hit[0] < _AGENTS_TTL:
+        return copy.deepcopy(hit[1])
+
     group  = get_or_create_tenant_group(tenant)
     client = get_platform_wazuh_client()
     if client is None:
@@ -10,9 +27,13 @@ def get_agents(tenant):
 
     try:
         data = client.get(f"/groups/{group}/agents")
-        return data.get("data", {}).get("affected_items", [])
+        if data.get("error") not in (0, None) or "data" not in data:
+            return []
+        agents = data.get("data", {}).get("affected_items", [])
     except Exception:
         return []
+    _AGENTS_CACHE[tenant.pk] = (time.monotonic(), agents)
+    return copy.deepcopy(agents)
 
 
 def get_agents_summary(tenant):
@@ -67,4 +88,5 @@ def remove_agent(tenant, agent_id):
         except Exception:
             detail = str(resp)[:200]
         raise RuntimeError(f"Wazuh did not remove the agent: {detail}")
+    invalidate_agents_cache(tenant)
     return agent.get("name", agent_id)

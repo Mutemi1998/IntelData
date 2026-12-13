@@ -89,27 +89,87 @@ def agent_detail_view(request, agent_id):
     except PermissionError:
         return JsonResponse({"error": "Agent not found."}, status=404)
 
-    # Alerts stay as they were — this is the panel that reads "no recent alerts".
-    alerts = [a for a in get_alerts(tenant, limit=10)
-              if str(a.get("agent", {}).get("id")) == str(agent_id)]
+    # Recent alerts for this agent only (ownership was checked just above).
+    try:
+        from .wazuh.indexer import search_alerts
+        alerts = search_alerts([agent_id], size=10)
+    except Exception:
+        alerts = []
 
-    # Inventory: cheap bundle for the summary cards + capped lists for the tabs.
-    summary = get_agent_inventory_summary(tenant, agent_id)
+    # Inventory: cheap bundle for the summary cards + lists for the sections.
+    from .wazuh import inventory as inv
+    from .wazuh import indexer
+    pkg_q = request.GET.get("pkg", "").strip()[:100]
 
-    packages = get_agent_packages(tenant, agent_id, limit=200) if summary["has_data"] else []
-    processes = get_agent_processes(tenant, agent_id, limit=200) if summary["has_data"] else []
-    ports = get_agent_ports(tenant, agent_id, limit=200) if summary["has_data"] else []
-    netiface = get_agent_netiface(tenant, agent_id) if summary["has_data"] else []
+    # The sections are independent Wazuh lookups (0.2–1 s each): fetch them in parallel.
+    from concurrent.futures import ThreadPoolExecutor
+    from django.db import connection as _conn
+
+    def _run(fn, *a, **kw):
+        try:
+            return fn(*a, **kw)
+        finally:
+            _conn.close()   # each worker thread has its own DB connection
+
+    def _vulns():
+        if not indexer.is_configured():
+            return [], None
+        try:
+            return indexer.agent_vulnerabilities([agent_id]), None
+        except indexer.IndexerError as exc:
+            return [], str(exc)
+
+    jobs = {
+        "summary":   (get_agent_inventory_summary, (tenant, agent_id), {}),
+        "packages":  (inv.get_agent_list_page, (tenant, agent_id, "packages"),
+                      {"limit": 500, "search": pkg_q or None, "sort": "+name"}),
+        "processes": (inv.get_agent_list_page, (tenant, agent_id, "processes"), {"limit": 500, "sort": "+pid"}),
+        "ports":     (inv.get_agent_list_page, (tenant, agent_id, "ports"), {"limit": 500, "sort": "+local_port"}),
+        "netiface":  (inv.get_agent_netiface, (tenant, agent_id), {}),
+        "sca":       (inv.get_agent_sca, (tenant, agent_id), {}),
+        "rootcheck": (inv.get_agent_rootcheck, (tenant, agent_id), {}),
+        "fim":       (inv.get_agent_fim, (tenant, agent_id), {}),
+        "vulns":     (_vulns, (), {}),
+    }
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        futures = {k: pool.submit(_run, fn, *a, **kw) for k, (fn, a, kw) in jobs.items()}
+        got = {k: f.result() for k, f in futures.items()}
+    summary = got["summary"]
+    packages, packages_total = got["packages"]
+    processes, processes_total = got["processes"]
+    ports, ports_total = got["ports"]
+    netiface, sca = got["netiface"], got["sca"]
+    rootcheck, rootcheck_total = got["rootcheck"]
+    fim, fim_total = got["fim"]
+    vulns, vuln_error = got["vulns"]
+    vuln_counts = {k: sum(1 for v in vulns if v["severity"] == k) for k in ("critical", "high", "medium", "low")}
+
+    # Every top-level field Wazuh keeps about the agent, flattened for the "Agent details" table.
+    def flat(d, prefix=""):
+        for k, v in sorted((d or {}).items()):
+            if isinstance(v, dict):
+                yield from flat(v, f"{prefix}{k}.")
+            elif isinstance(v, list):
+                yield f"{prefix}{k}", ", ".join(str(x) for x in v)
+            else:
+                yield f"{prefix}{k}", v
 
     m = _membership(request)
     return render(request, "intergration/agent_detail.html", {
         "agent": agent,
+        "agent_fields": list(flat(agent)),
+        "ips": inv.primary_ips(netiface),
         "alerts": alerts,
         "inventory": summary,
-        "packages": packages,
-        "processes": processes,
-        "ports": ports,
+        "packages": packages, "packages_total": packages_total, "pkg_q": pkg_q,
+        "processes": processes, "processes_total": processes_total,
+        "ports": ports, "ports_total": ports_total,
         "netiface": netiface,
+        "sca": sca,
+        "rootcheck": rootcheck, "rootcheck_total": rootcheck_total,
+        "fim": fim, "fim_total": fim_total,
+        "vulns": vulns, "vuln_counts": vuln_counts, "vuln_error": vuln_error,
+        "indexer_configured": indexer.is_configured(),
         "can_remove": bool(m) and m.role in ("tenant_admin", "soc_manager"),
         "can_rescan": bool(m) and m.role in ("tenant_admin", "soc_manager"),
     })

@@ -23,6 +23,8 @@
     setInterval(function () {
       const a = document.activeElement;
       if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+      // …or while a dialog is open or rows are selected for a bulk action.
+      if (document.querySelector("dialog[open], input[type=checkbox][name=ids]:checked")) return;
       location.reload();
     }, {{ tenant_prefs.dashboard_refresh }} * 1000);
     </script>

@@ -159,11 +159,30 @@ def ingest_scan(scan, include_info: bool = False) -> dict:
     return stats
 
 
+def scan_summary(tenant) -> dict:
+    """Which finished scans feed Vulnerability Management, and which tools don't."""
+    from soc.models import ScannerTool, VulnScan
+    done = list(VulnScan.objects.filter(tenant=tenant, status="done").values_list("tool", flat=True))
+    cats = {}
+    for key in set(done):
+        tool = ScannerTool.resolve(key, tenant)
+        cats[key] = getattr(tool, "category", "vuln")
+    vuln = [k for k in done if cats[k] in INGEST_CATEGORIES]
+    names = lambda keys: sorted({ScannerTool.display_name(k, tenant.pk) for k in keys})
+    vuln_tools = [t for t in ScannerTool.for_tenant(tenant, include_disabled=False)
+                  if t.category in INGEST_CATEGORIES]
+    return {"done": len(done), "vuln_scans": len(vuln), "other": len(done) - len(vuln),
+            "other_tools": names(k for k in done if cats[k] not in INGEST_CATEGORIES),
+            "vuln_tools": sorted(t.name for t in vuln_tools)[:10]}
+
+
 def sync_tenant(tenant) -> dict:
     """Ingest every finished scan of a tenant, oldest first (safe to repeat)."""
     from soc.models import VulnScan
     total = {"scans": 0, "new": 0, "updated": 0, "reopened": 0, "fixed": 0}
     for scan in VulnScan.objects.filter(tenant=tenant, status="done").order_by("scanned_at", "pk"):
+        if not _should_ingest(scan):
+            continue
         try:
             s = ingest_scan(scan)
         except Exception:
@@ -183,3 +202,98 @@ def kev_cves(cves) -> set:
         return set()
     return set(ThreatFeedEntry.objects.filter(feed="cisa_kev", ioc_type="cve", value__in=cves)
                .values_list("value", flat=True))
+
+
+# ── Endpoint vulnerabilities from Wazuh's Vulnerability Detector ────────────
+WAZUH_TOOL = "wazuh"
+WAZUH_SYNC_EVERY = 600   # seconds between automatic syncs per tenant
+
+
+def sync_wazuh_vulnerabilities(tenant, force=False) -> dict:
+    """
+    Track every CVE Wazuh reports on the tenant's agents: one Vulnerability per
+    agent + CVE + package. CVEs Wazuh no longer reports are marked fixed; ones
+    that come back are reopened. Throttled unless ``force``.
+    """
+    from django.core.cache import cache
+    from intergration.wazuh import indexer
+    from intergration.wazuh.agents import get_agents
+    from soc.models import Vulnerability
+
+    stats = {"agents": 0, "new": 0, "updated": 0, "reopened": 0, "fixed": 0, "error": None}
+    if not indexer.is_configured():
+        stats["error"] = "not_configured"
+        return stats
+    key = f"wazuh-vuln-sync:{tenant.pk}"
+    if not force and cache.get(key):
+        return stats
+    cache.set(key, 1, WAZUH_SYNC_EVERY)
+
+    agents = {str(a.get("id")): a.get("name") or str(a.get("id")) for a in get_agents(tenant)
+              if str(a.get("id")) != "000"}
+    if not agents:
+        return stats
+    try:
+        rows = indexer.agent_vulnerabilities(list(agents))
+    except indexer.IndexerError as exc:
+        stats["error"] = str(exc)
+        return stats
+    stats["agents"] = len(agents)
+    now = timezone.now()
+    seen = set()
+
+    with transaction.atomic():
+        existing = {v.fingerprint: v for v in Vulnerability.objects.select_for_update()
+                    .filter(tenant=tenant, tool=WAZUH_TOOL)}
+        new_rows = []
+        for r in rows:
+            target = agents.get(str(r["agent_id"]), r["agent_name"] or r["agent_id"])
+            fp = hashlib.sha256(f"wazuh|{r['agent_id']}|{r['cve']}|{r['package']}|{r['path']}".lower()
+                                .encode()).hexdigest()
+            if fp in seen:
+                continue
+            seen.add(fp)
+            fields = {
+                "title": f"{r['cve']} in {r['package']} {r['version']}".strip()[:300],
+                "severity": r["severity"] if r["severity"] in SEVERITIES else "info",
+                "location": (r["path"] or f"{r['package']} {r['version']}")[:1000],
+                "template_id": r["cve"][:200], "cve": r["cve"][:200] if _CVE_RE.fullmatch(r["cve"] or "") else "",
+                "cvss": r["score"], "description": (r["description"] or "")[:5000],
+                "solution": f"Update the {r['package']} package (installed {r['version']}) to a version that fixes {r['cve']}."[:5000],
+                "references": [x for x in re.split(r"[\s,]+", r["reference"] or "") if x.startswith("http")][:20],
+                "evidence": {"package": r["package"], "version": r["version"], "type": r["package_type"],
+                             "agent_id": r["agent_id"], "published": r["published"], "detected": r["detected"]},
+            }
+            v = existing.get(fp)
+            if v is None:
+                new_rows.append(Vulnerability(tenant=tenant, fingerprint=fp, tool=WAZUH_TOOL, target=target[:500],
+                                              first_seen=now, last_seen=now,
+                                              due_date=due_for(fields["severity"], now), **fields))
+                continue
+            for k, val in fields.items():
+                setattr(v, k, val)
+            v.target, v.last_seen = target[:500], now
+            if v.status == "fixed":
+                v.status, v.resolved_at = "open", None
+                v.reopened += 1
+                v.due_date = due_for(v.severity, now)
+                v.notes = (v.notes + f"\n[{now:%Y-%m-%d}] Reopened — Wazuh reports it again.").strip()
+                stats["reopened"] += 1
+            else:
+                stats["updated"] += 1
+            v.save()
+        Vulnerability.objects.bulk_create(new_rows, batch_size=500, ignore_conflicts=True)
+        stats["new"] = len(new_rows)
+
+        # Only close findings on agents we actually got data for this time.
+        live_agents = {str(r["agent_id"]) for r in rows}
+        for fp, v in existing.items():
+            if fp in seen or v.status not in Vulnerability.ACTIVE_STATUSES:
+                continue
+            if str(v.evidence.get("agent_id", "")) not in live_agents and str(v.evidence.get("agent_id", "")) in agents:
+                continue   # agent returned no data at all this round: don't guess
+            v.status, v.resolved_at = "fixed", now
+            v.notes = (v.notes + f"\n[{now:%Y-%m-%d}] Fixed — Wazuh no longer reports it.").strip()
+            v.save(update_fields=["status", "resolved_at", "notes", "updated_at"])
+            stats["fixed"] += 1
+    return stats

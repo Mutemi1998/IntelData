@@ -205,7 +205,7 @@
                 {% if "port" in integ.meta.fields %}
                 <div class="field-row">
                   <div class="field-label">Port</div>
-                  <input type="number" name="port" value="{{ integ.pi.port|default:'' }}" placeholder="55000" style="width:100px;">
+                  <input type="number" name="port" value="{{ integ.pi.port|default:'' }}" placeholder="{{ integ.meta.port|default:'55000' }}" style="width:100px;">
                 </div>
                 {% endif %}
 

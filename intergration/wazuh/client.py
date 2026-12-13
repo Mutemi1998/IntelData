@@ -25,12 +25,15 @@ class WazuhClient:
 
     def get(self, endpoint, **kwargs):
         url      = f"{self.base_url}:{self.port}{endpoint}"
+        kwargs.setdefault("timeout", 30)
         response = requests.get(
             url,
             headers = self.requests_headers,
             verify  = self.verify_ssl,
             **kwargs,
         )
+        if response.status_code == 401:
+            _CLIENT_CACHE.clear()   # token expired / manager restarted: log in again next time
         return json.loads(response.content.decode())
 
     def post(self, endpoint, **kwargs):
@@ -79,6 +82,10 @@ def is_wazuh_configured():
     return bool(cred and cred.username and cred.password)
 
 
+_CLIENT_CACHE = {}
+_CLIENT_TTL = 600  # seconds
+
+
 def get_platform_wazuh_client(raise_on_error=False):
     """
     Return a connected :class:`WazuhClient`, or ``None`` when Wazuh is not
@@ -108,14 +115,23 @@ def get_platform_wazuh_client(raise_on_error=False):
             raise RuntimeError("Wazuh credentials are missing.")
         return None
 
+    # Reuse a logged-in client for a while: Wazuh JWTs live 15 minutes and
+    # logging in on every call made pages with many Wazuh lookups very slow.
+    import time
+    key = (pi.pk, pi.base_url, pi.port, cred.username, cred.password, pi.verify_ssl)
+    cached = _CLIENT_CACHE.get("client")
+    if not raise_on_error and cached and cached[0] == key and time.monotonic() - cached[1] < _CLIENT_TTL:
+        return cached[2]
     try:
-        return WazuhClient(
+        client = WazuhClient(
             base_url   = pi.base_url,
             username   = cred.username,
             password   = cred.password,
             verify_ssl = pi.verify_ssl,
             port       = pi.port,
         )
+        _CLIENT_CACHE["client"] = (key, time.monotonic(), client)
+        return client
     except Exception as exc:
         # Record the failure on the integration row so the admin can see it,
         # but never bubble the error up into normal page rendering.
