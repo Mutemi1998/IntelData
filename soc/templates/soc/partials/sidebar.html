@@ -22,6 +22,10 @@
       <div class="logo-sub">SOC Platform</div>
     </div>
   </div>
+  <button type="button" class="nav-search" data-cmdk-open aria-label="Search and jump (Ctrl+K)">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+    <span>Search…</span><kbd>Ctrl K</kbd>
+  </button>
 
   <div class="sidebar-section">Overview</div>
   <a href="{% url 'dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">

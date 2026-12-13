@@ -110,33 +110,148 @@ def dashboard(request):
     m = _get_membership(request)
 
     ctx = {"memberships": memberships, "membership": m, "primary": m, "auto_refresh": True}
-
     if m:
-        tenant = m.tenant
-        # Live counts
-        ctx["open_incidents"]    = Incident.objects.filter(tenant=tenant, status__in=["open", "investigating"]).count()
-        ctx["monitor_down"]      = MonitorCheck.objects.filter(tenant=tenant, status="down").count()
-        ctx["monitor_total"]     = MonitorCheck.objects.filter(tenant=tenant).count()
-        ctx["backup_failed"]     = BackupJob.objects.filter(tenant=tenant, status="failed").count()
-        ctx["brand_domains"]     = BrandDomain.objects.filter(tenant=tenant, status__in=["new", "confirmed"]).count()
-        ctx["patch_missing"]     = PatchStatus.objects.filter(tenant=tenant, status="missing").count()
-        ctx["team_members"]      = TenantUser.objects.filter(tenant=tenant).select_related("user")[:8]
-
-        # Wazuh alerts
-        try:
-            from intergration.wazuh.alerts import get_alerts
-            ctx["recent_alerts"] = get_alerts(tenant, limit=5)
-        except Exception:
-            ctx["recent_alerts"] = []
-
-        # IOC watchlist hits in last 24h
-        from datetime import timedelta
-        yesterday = timezone.now() - timedelta(hours=24)
-        ctx["ioc_hits"] = IOCWatchlist.objects.filter(
-            tenant=tenant, hit_count__gt=0, last_hit__gte=yesterday
-        ).count()
-
+        ctx.update(_dashboard_data(m.tenant))
     return render(request, "soc/dashboard.html", ctx)
+
+
+_SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+
+
+def _dashboard_data(tenant):
+    """Everything the triage dashboard shows, plus a ranked "needs attention" list."""
+    from datetime import timedelta
+    from django.db.models import Count, Q
+    from soc.models import SIEMAlert, Vulnerability
+    from soc.vuln_mgmt import kev_cves
+
+    now = timezone.now()
+    d = {}
+    attention = []   # (rank, level, title, detail, url)
+
+    # ── Alerts (Wazuh, synced into SIEMAlert) ──────────────────────────────
+    day = SIEMAlert.objects.filter(tenant=tenant, timestamp__gte=now - timedelta(hours=24))
+    sev = dict(day.values_list("severity").annotate(n=Count("id")))
+    d["alert_sev"] = [(s, sev.get(s, 0)) for s in ("critical", "high", "medium", "low")]
+    d["alerts_day"] = sum(sev.values())
+    d["alerts_new"] = SIEMAlert.badge_queryset(tenant).count()
+    # hourly buckets for the last 24 h, split serious (critical/high) vs other
+    buckets = [{"serious": 0, "other": 0} for _ in range(24)]
+    for ts, sv in day.values_list("timestamp", "severity"):
+        i = min(23, max(0, int((now - ts).total_seconds() // 3600)))
+        buckets[23 - i]["serious" if sv in ("critical", "high") else "other"] += 1
+    peak = max((b["serious"] + b["other"] for b in buckets), default=0) or 1
+    for i, b in enumerate(buckets):
+        b["h_serious"] = round(b["serious"] / peak * 100)
+        b["h_other"] = round(b["other"] / peak * 100)
+        b["label"] = (now - timedelta(hours=23 - i)).strftime("%H:00")
+    d["alert_buckets"] = buckets
+    d["recent_alerts"] = list(SIEMAlert.objects.filter(tenant=tenant)
+                              .exclude(severity__in=["low", "info"]).order_by("-timestamp")[:6]) \
+        or list(SIEMAlert.objects.filter(tenant=tenant).order_by("-timestamp")[:6])
+    crit_new = SIEMAlert.badge_queryset(tenant).filter(severity__in=["critical", "high"]).count()
+    if crit_new:
+        attention.append((0, "critical", f"{crit_new} critical/high alert{'s'[:crit_new != 1]} not yet reviewed",
+                          "New in the last 24 hours", reverse("alerts") + "?status=new&min_sev=high&range=24h"))
+    elif d["alerts_new"]:
+        attention.append((3, "medium", f"{d['alerts_new']} new alert{'s'[:d['alerts_new'] != 1]} to review",
+                          "Medium severity and above, last 24 hours", reverse("alerts")))
+
+    # ── Incidents ──────────────────────────────────────────────────────────
+    active_inc = Incident.objects.filter(tenant=tenant, status__in=["open", "investigating", "contained"])
+    d["open_incidents"] = active_inc.count()
+    inc_sev = dict(active_inc.values_list("severity").annotate(n=Count("id")))
+    d["inc_sev"] = [(s, inc_sev.get(s, 0)) for s in ("critical", "high", "medium", "low")]
+    d["inc_summary"] = " · ".join(f"{n} {s}" for s, n in d["inc_sev"] if n)
+    d["top_incidents"] = sorted(active_inc.select_related("assigned_to")[:50],
+                                key=lambda i: (_SEV_RANK.get(i.severity, 9), -i.created_at.timestamp()))[:5]
+    unassigned = active_inc.filter(assigned_to__isnull=True, severity__in=["critical", "high"]).count()
+    crit_inc = inc_sev.get("critical", 0)
+    if crit_inc:
+        attention.append((0, "critical", f"{crit_inc} critical incident{'s'[:crit_inc != 1]} open",
+                          "Priority P1", reverse("incidents") + "?status=open&severity=critical"))
+    if unassigned:
+        attention.append((1, "high", f"{unassigned} high-priority incident{'s'[:unassigned != 1]} unassigned",
+                          "Assign an owner so they get worked", reverse("incidents") + "?assigned=none"))
+
+    # ── Vulnerabilities ────────────────────────────────────────────────────
+    vq = Vulnerability.objects.filter(tenant=tenant, status__in=Vulnerability.ACTIVE_STATUSES)
+    v_sev = dict(vq.values_list("severity").annotate(n=Count("id")))
+    d["vuln_sev"] = [(s, v_sev.get(s, 0)) for s in ("critical", "high", "medium", "low")]
+    d["vulns_open"] = sum(v_sev.values())
+    vrows = [[c.strip().upper() for c in cve.split(",") if c.strip()]
+             for cve in vq.exclude(cve="").values_list("cve", flat=True)[:20000]]
+    kev_set = kev_cves(c for cves in vrows for c in cves)
+    kev = [cves for cves in vrows if kev_set.intersection(cves)]
+    d["vulns_kev"] = len(kev)
+    overdue = vq.filter(due_date__lt=now.date()).count()
+    d["vulns_overdue"] = overdue
+    d["top_assets"] = list(vq.values("target").annotate(
+        crit=Count("id", filter=Q(severity="critical")),
+        high=Count("id", filter=Q(severity="high")),
+        total=Count("id")).order_by("-crit", "-high", "-total")[:5])
+    if kev:
+        attention.append((0, "critical", f"{len(kev)} vulnerabilit{'ies' if len(kev) != 1 else 'y'} actively exploited in the wild",
+                          "On the CISA Known Exploited list — patch first", reverse("vuln_management") + "?kev=1"))
+    if v_sev.get("critical"):
+        attention.append((1, "high", f"{v_sev['critical']} critical vulnerabilit{'ies' if v_sev['critical'] != 1 else 'y'} open",
+                          f"{overdue} past their due date" if overdue else "Across your endpoints and scans",
+                          reverse("vuln_management") + "?severity=critical"))
+    elif overdue:
+        attention.append((2, "medium", f"{overdue} vulnerabilities past their due date", "SLA breached",
+                          reverse("vuln_management") + "?overdue=1"))
+
+    # ── Endpoints (Wazuh agents of this tenant) ────────────────────────────
+    d["agents_total"] = d["agents_active"] = 0
+    d["agents_down"] = []
+    try:
+        from intergration.wazuh.agents import get_agents
+        for a in get_agents(tenant):
+            d["agents_total"] += 1
+            if a.get("status") == "active":
+                d["agents_active"] += 1
+            else:
+                d["agents_down"].append(a)
+    except Exception:
+        pass
+    if d["agents_down"]:
+        n = len(d["agents_down"])
+        attention.append((2, "medium", f"{n} endpoint agent{'s'[:n != 1]} not reporting",
+                          ", ".join(a.get("name", "?") for a in d["agents_down"][:3]), reverse("wazuh-agents")))
+
+    # ── Monitoring, backups, brand, patching ───────────────────────────────
+    down = list(MonitorCheck.objects.filter(tenant=tenant, status="down").values_list("name", "target")[:5])
+    d["monitor_down"] = MonitorCheck.objects.filter(tenant=tenant, status="down").count()
+    d["monitor_total"] = MonitorCheck.objects.filter(tenant=tenant).count()
+    if down:
+        attention.append((1, "high", f"{d['monitor_down']} monitored service{'s'[:d['monitor_down'] != 1]} down",
+                          ", ".join(n or t for n, t in down[:3]), reverse("monitoring")))
+    d["backup_failed"] = BackupJob.objects.filter(tenant=tenant, status="failed").count()
+    if d["backup_failed"]:
+        attention.append((2, "medium", f"{d['backup_failed']} backup job{'s'[:d['backup_failed'] != 1]} failed",
+                          "Restores may not be possible", reverse("backup_management")))
+    d["brand_domains"] = BrandDomain.objects.filter(tenant=tenant, status__in=["new", "confirmed"]).count()
+    brand_hi = BrandDomain.objects.filter(tenant=tenant, status="new", risk__in=["critical", "high"]).count()
+    if brand_hi:
+        attention.append((2, "medium", f"{brand_hi} high-risk look-alike domain{'s'[:brand_hi != 1]} to review",
+                          "Possible phishing of your brand", reverse("brand_protection")))
+    d["patch_missing"] = PatchStatus.objects.filter(tenant=tenant, status="missing").count()
+
+    yesterday = now - timedelta(hours=24)
+    d["ioc_hits"] = IOCWatchlist.objects.filter(tenant=tenant, hit_count__gt=0, last_hit__gte=yesterday).count()
+    if d["ioc_hits"]:
+        attention.append((0, "critical", f"{d['ioc_hits']} watched indicator{'s'[:d['ioc_hits'] != 1]} seen in the last 24 h",
+                          "Your IOC watchlist matched live threat data", reverse("threat_intel") + "#watchlist"))
+
+    d["team_members"] = TenantUser.objects.filter(tenant=tenant).select_related("user")[:8]
+    try:
+        d["risk"] = TenantRiskScore.compute(tenant)
+    except Exception:
+        d["risk"] = None
+    attention.sort(key=lambda a: a[0])
+    d["attention"] = [{"level": lv, "title": t, "detail": dt, "url": u} for _, lv, t, dt, u in attention]
+    d["updated_at"] = now
+    return d
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -313,20 +428,70 @@ def api_alerts_json(request):
 # Incidents
 # ─────────────────────────────────────────────────────────────────────────────
 
+_INC_STATUS_GROUPS = {
+    "open":        ["open"],
+    "in_progress": ["investigating", "contained"],
+    "resolved":    ["resolved", "false_positive"],
+    "active":      ["open", "investigating", "contained"],
+}
+
+
 @login_required
 def incidents_list(request):
+    from django.core.paginator import Paginator
+    from django.db.models import Count, Q, Case, When, IntegerField
     m = _tenant_or_403(request)
+    g = request.GET
 
-    qs = Incident.objects.filter(tenant=m.tenant)
-    status_filter = request.GET.get("status", "")
-    if status_filter:
-        qs = qs.filter(status=status_filter)
+    base = Incident.objects.filter(tenant=m.tenant)
+    by_status = dict(base.values_list("status").annotate(n=Count("id")))
+    counts = {k: sum(by_status.get(s, 0) for s in v) for k, v in _INC_STATUS_GROUPS.items()}
+    counts["all"] = sum(by_status.values())
 
+    status = g.get("status", "active")
+    qs = base.select_related("assigned_to")
+    if status in _INC_STATUS_GROUPS:
+        qs = qs.filter(status__in=_INC_STATUS_GROUPS[status])
+    elif status in dict(Incident.STATUS_CHOICES):
+        qs = qs.filter(status=status)
+    else:
+        status = "all"
+    if g.get("severity") in dict(Incident.SEVERITY_CHOICES):
+        qs = qs.filter(severity=g["severity"])
+    if g.get("assigned") == "me":
+        qs = qs.filter(assigned_to=request.user)
+    elif g.get("assigned") == "none":
+        qs = qs.filter(assigned_to__isnull=True)
+    q = (g.get("q") or "").strip()
+    if q:
+        cond = Q(title__icontains=q) | Q(description__icontains=q) | Q(affected_host__icontains=q)
+        if q.lstrip("#").isdigit():
+            cond |= Q(pk=int(q.lstrip("#")))
+        qs = qs.filter(cond)
+    sort = g.get("sort", "priority")
+    if sort == "newest":
+        qs = qs.order_by("-created_at")
+    elif sort == "oldest":
+        qs = qs.order_by("created_at")
+    else:
+        sort = "priority"
+        qs = qs.annotate(_rank=Case(*[When(severity=s, then=i) for i, s in
+                                      enumerate(["critical", "high", "medium", "low", "info"])],
+                                    default=9, output_field=IntegerField())).order_by("_rank", "-created_at")
+
+    page = Paginator(qs, 25).get_page(g.get("page"))
+    params = g.copy(); params.pop("page", None)
     return render(request, "soc/incidents.html", {
-        "incidents":  qs,
+        "incidents":  page,
+        "page":       page,
+        "qs_no_page": params.urlencode(),
         "membership": m,
+        "counts":     counts,
+        "status":     status,
+        "f":          {"severity": g.get("severity", ""), "assigned": g.get("assigned", ""), "q": q, "sort": sort},
+        "severities": Incident.SEVERITY_CHOICES,
         "statuses":   Incident.STATUS_CHOICES,
-        "active_filter": status_filter,
+        "filtered":   bool(q or g.get("severity") or g.get("assigned")),
     })
 
 
@@ -775,10 +940,13 @@ def monitoring_view(request):
     prometheus_health = None
     netdata_health    = None
     zabbix_health     = None
+    # Prometheus / Netdata / Zabbix are platform-wide (they watch IntelData's own
+    # servers), so tenant users don't see their data.
+    show_platform_tools = bool(getattr(request.user, "is_platform_admin", False) or request.user.is_superuser)
 
     try:
         from intergration.monitoring.prometheus_client import get_prometheus_client
-        pc = get_prometheus_client()
+        pc = get_prometheus_client() if show_platform_tools else None
         if pc:
             prometheus_health = pc.get_health_summary()
             mon_tools.append({"name": "Prometheus", "connected": True})
@@ -789,7 +957,7 @@ def monitoring_view(request):
 
     try:
         from intergration.monitoring.netdata_client import get_netdata_client
-        nc = get_netdata_client()
+        nc = get_netdata_client() if show_platform_tools else None
         if nc:
             netdata_health = nc.get_health_summary()
             mon_tools.append({"name": "Netdata", "connected": True})
@@ -800,7 +968,7 @@ def monitoring_view(request):
 
     try:
         from intergration.monitoring.zabbix_client import get_zabbix_client
-        zc = get_zabbix_client()
+        zc = get_zabbix_client() if show_platform_tools else None
         if zc:
             zabbix_health = zc.get_health_summary()
             mon_tools.append({"name": "Zabbix", "connected": True})
@@ -813,11 +981,12 @@ def monitoring_view(request):
     wazuh_agents = []
     wazuh_connected = False
     try:
+        # Only this tenant's agents (its Wazuh group); never the whole manager.
         from intergration.wazuh.client import get_platform_wazuh_client
+        from intergration.wazuh.agents import get_agents
         wc = get_platform_wazuh_client()
         if wc:
-            resp = wc.get("/agents", params={"limit": 50, "offset": 0})
-            agents = resp.get("data", {}).get("affected_items", [])
+            agents = get_agents(tenant)
             for ag in agents:
                 wazuh_agents.append({
                     "name":       ag.get("name", "—"),
@@ -832,6 +1001,9 @@ def monitoring_view(request):
             mon_tools.insert(0, {"name": "Wazuh", "connected": False})
     except Exception:
         mon_tools.insert(0, {"name": "Wazuh", "connected": False})
+
+    if not show_platform_tools:
+        mon_tools = [t for t in mon_tools if t["name"] == "Wazuh"]
 
     # Compute any_connected: external tools OR internal checks exist
     any_connected = any(t["connected"] for t in mon_tools) or total_count > 0
@@ -1844,6 +2016,12 @@ def _vm_filtered(request, tenant):
         qs = qs.filter(status__in=Vulnerability.ACTIVE_STATUSES, due_date__lt=timezone.localdate())
     if g.get("cve"):
         qs = qs.exclude(cve="")
+    if g.get("kev"):   # only CVEs on the CISA Known Exploited list
+        from soc.vuln_mgmt import kev_cves
+        rows = [(pk, [c.strip().upper() for c in cve.split(",") if c.strip()])
+                for pk, cve in qs.exclude(cve="").values_list("pk", "cve")[:20000]]
+        kev = kev_cves(c for _, cves in rows for c in cves)
+        qs = qs.filter(pk__in=[pk for pk, cves in rows if kev.intersection(cves)])
     q = (g.get("q") or "").strip()
     if q:
         qs = qs.filter(Q(title__icontains=q) | Q(cve__icontains=q) | Q(target__icontains=q)
@@ -2509,8 +2687,12 @@ def settings_view(request):
             if itype not in INTEGRATION_META:
                 messages.error(request, "Unknown integration type.")
                 return redirect("settings")
-            if not is_platform and m.role != "tenant_admin":
-                messages.error(request, "Only tenant or platform admins can change integrations.")
+            # Integrations are platform-wide (one Wazuh, one OpenCTI… for every
+            # tenant), so only platform admins may change them. A tenant admin
+            # could otherwise repoint e.g. Wazuh at their own host and capture
+            # the stored credentials, or break the service for everyone.
+            if not is_platform:
+                messages.error(request, "Integrations are managed by your IntelData provider.")
                 return back("integrations")
 
             meta     = INTEGRATION_META[itype]

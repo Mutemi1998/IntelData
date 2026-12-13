@@ -342,3 +342,73 @@ class WazuhAgentDataTests(Base):
             self.assertEqual(s["reopened"], 1)
             # Throttled without force
             self.assertEqual(vuln_mgmt.sync_wazuh_vulnerabilities(self.tenant)["new"], 0)
+
+
+@mock.patch("subscriptions.utils.tenant_has_service", return_value=True)
+class UXRegressionTests(Base):
+    """Dashboard, incidents list, integrations lock-down and monitoring scope."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.admin = User.objects.create_user(username="tad", password="x")
+        TenantUser.objects.create(tenant=self.tenant, user=self.admin, role="tenant_admin")
+        Incident.objects.create(tenant=self.tenant, title="P1 thing", severity="critical", status="open")
+        Incident.objects.create(tenant=self.tenant, title="Working on it", severity="high", status="investigating")
+        Incident.objects.create(tenant=self.tenant, title="Done", severity="low", status="resolved")
+        Incident.objects.create(tenant=self.other, title="Not ours", severity="critical", status="open")
+        vuln_mgmt.ingest_scan(_scan(self.tenant, [XSS, LOG4J]))
+        ThreatFeedEntry.objects.create(feed="cisa_kev", ioc_type="cve", value="CVE-2021-44228")
+        self.p = mock.patch("intergration.wazuh.agents.get_agents",
+                            return_value=[{"id": "001", "name": "web-1", "status": "active"},
+                                          {"id": "002", "name": "db-1", "status": "disconnected"}])
+        self.p.start(); self.addCleanup(self.p.stop)
+
+    def test_incident_counters_and_filters(self, _svc):
+        self.client.force_login(self.user)
+        r = self.client.get("/incidents/")
+        self.assertEqual(r.context["counts"], {"open": 1, "in_progress": 1, "resolved": 1, "active": 2, "all": 3})
+        self.assertEqual([i.title for i in r.context["incidents"]], ["P1 thing", "Working on it"])
+        r = self.client.get("/incidents/?status=all&severity=low")
+        self.assertEqual([i.title for i in r.context["incidents"]], ["Done"])
+        r = self.client.get("/incidents/?status=all&q=Not ours")
+        self.assertEqual(list(r.context["incidents"]), [])
+
+    def test_dashboard_needs_attention(self, _svc):
+        self.client.force_login(self.user)
+        r = self.client.get("/")
+        self.assertEqual(r.status_code, 200)
+        titles = " | ".join(a["title"] for a in r.context["attention"])
+        self.assertIn("1 critical incident open", titles)
+        self.assertIn("actively exploited", titles)
+        self.assertIn("1 endpoint agent not reporting", titles)
+        self.assertEqual(r.context["open_incidents"], 2)
+        self.assertEqual((r.context["agents_active"], r.context["agents_total"]), (1, 2))
+        self.assertEqual(r.context["attention"][0]["level"], "critical")
+
+    def test_kev_filter_in_vuln_management(self, _svc):
+        self.client.force_login(self.user)
+        r = self.client.get("/vuln-management/?kev=1")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("CVE-2021-44228", r.content.decode())
+        self.assertNotIn("Reflected XSS", r.content.decode())
+
+    def test_tenant_admin_cannot_change_platform_integrations(self, _svc):
+        from intergration.models import PlatformIntegration
+        PlatformIntegration.objects.create(name="Wazuh", integration_type="wazuh",
+                                           base_url="https://127.0.0.1", port=55000, enabled=True)
+        self.client.force_login(self.admin)
+        r = self.client.get("/settings/")
+        self.assertNotIn('name="base_url"', r.content.decode())
+        self.client.post("/settings/", {"integration_type": "wazuh", "base_url": "https://evil.example",
+                                        "port": "55000", "enabled": "on"})
+        self.assertEqual(PlatformIntegration.objects.get(integration_type="wazuh").base_url, "https://127.0.0.1")
+
+    def test_monitoring_lists_only_tenant_agents(self, _svc):
+        fake = mock.Mock()
+        fake.get.return_value = {"data": {"affected_items": [{"name": "someone-elses-box", "status": "active"}]}}
+        with mock.patch("intergration.wazuh.client.get_platform_wazuh_client", return_value=fake):
+            self.client.force_login(self.user)
+            html = self.client.get("/monitoring/").content.decode()
+        self.assertIn("web-1", html)
+        self.assertNotIn("someone-elses-box", html)

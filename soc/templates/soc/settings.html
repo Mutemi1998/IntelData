@@ -144,12 +144,33 @@
          TAB 1 — INTEGRATIONS
     ═══════════════════════════════════════════════════════════ -->
     <div id="panel-integrations" class="s-panel active">
+      {% if is_platform %}
       <div style="font-size:13px;color:var(--muted);margin-bottom:22px;">
         Configure API keys and endpoints for all connected tools. Click any card to expand and save credentials.
-        Changes apply platform-wide for <strong style="color:var(--text);">{{ membership.tenant.name }}</strong>.
+        <strong style="color:var(--amber);">Changes apply to every tenant.</strong>
       </div>
+      {% else %}
+      <div style="font-size:13px;color:var(--muted);margin-bottom:22px;">
+        These services are run and managed for you by IntelData. Contact support if one shows an error.
+      </div>
+      <div class="cards">
+        {% for group, items in integrations_by_group.items %}{% for integ in items %}{% if integ.pi and integ.pi.enabled %}
+        <div class="icard" style="cursor:default;">
+          <div class="icard-head" style="cursor:default;">
+            <div style="flex:1;min-width:0;">
+              <div class="icard-name">{{ integ.meta.label }}</div>
+              <div class="icard-desc">{{ group }} · {{ integ.meta.desc }}</div>
+            </div>
+            {% if integ.status == "active" %}<span class="status-pill pill-active">Connected</span>
+            {% elif integ.status == "error" %}<span class="status-pill pill-error">Error</span>
+            {% else %}<span class="status-pill pill-pending">Configured</span>{% endif %}
+          </div>
+        </div>
+        {% endif %}{% endfor %}{% endfor %}
+      </div>
+      {% endif %}
 
-      {% for group, items in integrations_by_group.items %}
+      {% if is_platform %}{% for group, items in integrations_by_group.items %}
       <div class="group-block" id="group-{{ group|slugify }}">
         <div class="group-label">{{ group }}</div>
         <div class="cards">
@@ -256,7 +277,7 @@
           {% endfor %}
         </div>
       </div>
-      {% endfor %}
+      {% endfor %}{% endif %}
     </div>
 
     <!-- ════════════════════════════════════════════════════════

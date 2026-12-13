@@ -66,6 +66,7 @@ SHARED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
 ]
 
 # No real per-tenant schema apps — soc is shared and isolated by row. The
